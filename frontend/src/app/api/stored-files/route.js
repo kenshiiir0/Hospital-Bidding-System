@@ -31,9 +31,10 @@ export async function POST(request) {
 }
 
 export async function GET(request) {
+  // The link is read first: an answer that doesn't depend on the request would be frozen when the site is built
+  const link = checkLink(new URL(request.url).searchParams);
   const root = process.env.DOCUMENTS_DIR;
   if (!USES_DISK || !root) return new Response('Not found', { status: 404 });
-  const link = checkLink(new URL(request.url).searchParams);
   if (!link) return new Response('This link is not valid or has expired. Open the document again from the dashboard.', { status: 403 });
   const file = filePath(root, link.bucket, link.key);
   let stat = file && (await fs.promises.stat(file).catch(() => null));

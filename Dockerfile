@@ -21,12 +21,21 @@ FROM ${NODE_IMAGE} AS build
 WORKDIR /app/frontend
 ARG NEXT_PUBLIC_SUPABASE_URL
 ARG NEXT_PUBLIC_SUPABASE_ANON_KEY
+# All three on (data, documents and sign-in on this server): the pages don't use Supabase, so its address isn't needed
+ARG NEXT_PUBLIC_DATA_VIA_SERVER
+ARG NEXT_PUBLIC_DOCUMENTS_ON_SERVER
+ARG NEXT_PUBLIC_AUTH_MODE
 ENV NEXT_PUBLIC_SUPABASE_URL=${NEXT_PUBLIC_SUPABASE_URL} \
     NEXT_PUBLIC_SUPABASE_ANON_KEY=${NEXT_PUBLIC_SUPABASE_ANON_KEY} \
+    NEXT_PUBLIC_DATA_VIA_SERVER=${NEXT_PUBLIC_DATA_VIA_SERVER} \
+    NEXT_PUBLIC_DOCUMENTS_ON_SERVER=${NEXT_PUBLIC_DOCUMENTS_ON_SERVER} \
+    NEXT_PUBLIC_AUTH_MODE=${NEXT_PUBLIC_AUTH_MODE} \
     NEXT_TELEMETRY_DISABLED=1
 COPY --from=deps /app/frontend/node_modules ./node_modules
 COPY frontend/ ./
-RUN test -n "$NEXT_PUBLIC_SUPABASE_URL" || (echo "NEXT_PUBLIC_SUPABASE_URL is not set (Coolify: mark it as a Build Variable)" && exit 1)
+RUN test -n "$NEXT_PUBLIC_SUPABASE_URL" \
+ || { test "$NEXT_PUBLIC_DATA_VIA_SERVER" = 1 && test "$NEXT_PUBLIC_DOCUMENTS_ON_SERVER" = 1 && test "$NEXT_PUBLIC_AUTH_MODE" = own; } \
+ || (echo "NEXT_PUBLIC_SUPABASE_URL is not set (Coolify: mark it as a Build Variable), and the pages still use Supabase" && exit 1)
 RUN npm run build \
  && npm prune --omit=dev --no-audit --no-fund \
  && rm -rf .next/cache

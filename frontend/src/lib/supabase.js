@@ -22,7 +22,7 @@ async function fetchSignedIn(input, init) {
   if (headers.get('Authorization') !== `Bearer ${KEY}`) return response;
   for (let attempt = 0; attempt < 3; attempt++) {
     if (attempt) await pause(2000);
-    const { data } = await real.auth.getSession();
+    const { data } = await realClient().auth.getSession();
     const token = data.session?.access_token;
     if (token) {
       headers.set('Authorization', `Bearer ${token}`);
@@ -32,8 +32,11 @@ async function fetchSignedIn(input, init) {
   return response;
 }
 
-// Supabase's browser client (publishable key: read-only, see schema.sql)
-const real = createClient(URL_, KEY, { global: { fetch: fetchSignedIn } });
+// Supabase's browser client (publishable key: read-only, see schema.sql), made the first time it is needed: with data,
+// documents and sign-in all on our own server (the three settings below) it never is, so the pages don't load
+// Supabase at all and the build needs no Supabase settings
+let real = null;
+const realClient = () => (real ||= createClient(URL_, KEY, { global: { fetch: fetchSignedIn } }));
 
 // NEXT_PUBLIC_DATA_VIA_SERVER=1 (the private-server copy, built with it): supabase.from(...) is not sent to Supabase
 // but to our own server (/api/data), which checks the sign-in and the same rules and runs it on its database. The
@@ -84,15 +87,25 @@ const serverStorage = {
 // Supabase Auth; supabase.auth answers the same calls
 const OWN_SIGN_IN = process.env.NEXT_PUBLIC_AUTH_MODE === 'own';
 
+// Everything on our own server: Supabase isn't used by the pages at all
+const NO_SUPABASE = VIA_SERVER && DOCUMENTS_ON_SERVER && OWN_SIGN_IN;
+
 // One browser client for every page
-export const supabase = VIA_SERVER || DOCUMENTS_ON_SERVER || OWN_SIGN_IN
-  ? new Proxy(real, {
-      get(target, prop) {
-        if (VIA_SERVER && (prop === 'from' || prop === 'rpc')) return viaServer[prop];
-        if (DOCUMENTS_ON_SERVER && prop === 'storage') return serverStorage;
-        if (OWN_SIGN_IN && prop === 'auth') return ownAuth;
-        const value = target[prop];
-        return typeof value === 'function' ? value.bind(target) : value;
-      },
-    })
-  : real;
+export const supabase =
+  VIA_SERVER || DOCUMENTS_ON_SERVER || OWN_SIGN_IN
+    ? new Proxy(
+        {},
+        {
+          get(_, prop) {
+            if (VIA_SERVER && (prop === 'from' || prop === 'rpc')) return viaServer[prop];
+            if (DOCUMENTS_ON_SERVER && prop === 'storage') return serverStorage;
+            if (OWN_SIGN_IN && prop === 'auth') return ownAuth;
+            // (channel / removeChannel: live updates ask our server instead with these settings, lib/live.js)
+            if (NO_SUPABASE) return undefined;
+            const target = realClient();
+            const value = target[prop];
+            return typeof value === 'function' ? value.bind(target) : value;
+          },
+        },
+      )
+    : realClient();

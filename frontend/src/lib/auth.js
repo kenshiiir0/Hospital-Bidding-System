@@ -15,9 +15,13 @@ export function hasCronSecret(request) {
 // Server side: the signed-in team member behind an API request. The browser sends its Supabase access
 // token (see authFetch.js); Supabase confirms it is valid and still signed in, and the account must be
 // marked as a team member (app_metadata.team, set by tools/add-user.js).
-const supabase = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY, {
-  auth: { persistSession: false, autoRefreshToken: false },
-});
+// Made the first time a Supabase token is checked: with our own sign-in (AUTH_MODE=own) never, so the server
+// needs no Supabase settings
+let supabase = null;
+const supabaseAuth = () =>
+  (supabase ||= createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  })).auth;
 
 const acceptedTokens = new Map();
 
@@ -40,7 +44,7 @@ export async function requireUser(request) {
     const key = createHash('sha256').update(token).digest('base64');
     const known = acceptedTokens.get(key);
     if (known && known.until > Date.now()) return { user: known.user };
-    const { data, error } = await supabase.auth.getUser(token);
+    const { data, error } = await supabaseAuth().getUser(token);
     if (!error && data.user?.app_metadata?.team) {
       if (acceptedTokens.size >= 500) acceptedTokens.clear();
       acceptedTokens.set(key, { user: data.user, until: Date.now() + 60_000 });
