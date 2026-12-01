@@ -2280,3 +2280,64 @@ export async function analyzePending({ maxMs = 200000, refs: only, notices: give
   if (next >= queue.length) await markDocsIdle(supabase, stamp);
   return { read: readCount, failed, left: queue.length - next };
 }
+
+// Closed Screened tenders (user, 2026-12-01): a closed tender leaves Bid Match and the Sync's notices, so
+// analyzePending never sees it again, and a reading that failed (November's download budget), was skipped (a scan
+// before OCR) or was made with older rules stayed as it was; the Screened export then had names only. Their files
+// are kept (lib/documentKeep.mjs keeps Screened tenders' files) under ps-documents/<ref>/, so the file list is
+// rebuilt from there and read like any tender. Only readings with no complete line are read again: failed or
+// skipped ones at most once a day, done ones once per rules version.
+// notices: the latest Sync's (open tenders are analyzePending's). Returns { read, failed, left }.
+export async function readClosedScreened({ maxMs = 200000, notices: given, onProgress } = {}) {
+  const started = Date.now();
+  const supabase = admin();
+  const { data: screened } = await supabase.from('screened_tenders').select('ref').eq('source', 'ps');
+  const notices = given || (await supabase.from('ps_philgeps_snapshot').select('notices').eq('id', 'latest').maybeSingle()).data?.notices || {};
+  const closed = [...new Set((screened || []).map((s) => String(s.ref)))].filter((ref) => !notices[ref]);
+  if (!closed.length) return { read: 0, failed: 0, left: 0 };
+  const { data: readings } = await supabase.from('ps_tender_analysis').select('ref, status, model, analyzed_at, result, documents_read').in('ref', closed);
+  const known = new Map((readings || []).map((r) => [r.ref, r]));
+  const dayAgo = Date.now() - 24 * 60 * 60 * 1000;
+  const queue = closed.filter((ref) => {
+    const r = known.get(ref);
+    if (!r) return true;
+    if (hasLineItems(r.result?.items || []) && !ocrPending(r.documents_read)) return false;
+    if (r.status === 'done') return r.model !== RULES_VERSION || ocrPending(r.documents_read);
+    return Date.parse(r.analyzed_at) < dayAgo;
+  });
+
+  const matchProducts = await loadMatcher(supabase);
+  let readCount = 0;
+  let failed = 0;
+  let next = 0;
+  while (next < queue.length && Date.now() - started < maxMs) {
+    const ref = queue[next++];
+    const { data: listed } = await supabase.storage.from(BUCKET).list(ref);
+    const documents = (listed || []).filter((f) => f.id && !f.name.startsWith('_')).map((f) => ({ name: f.name, path: `${ref}/${f.name}`, size: f.metadata?.size ?? null }));
+    if (!documents.length) continue;
+    const notice = { documents };
+    let outcome;
+    try {
+      outcome = await readTender(supabase, matchProducts, notice, { ocrUntil: started + maxMs });
+    } catch (e) {
+      outcome = { status: 'failed', error: e.message };
+    }
+    // As in analyzePending: a failed reading never replaces an earlier one that read files
+    if (outcome.status === 'failed') failed++;
+    else readCount++;
+    if (!(outcome.status === 'failed' && known.get(ref)?.documents_read)) {
+      await supabase.from('ps_tender_analysis').upsert({
+        ref,
+        status: outcome.status,
+        result: outcome.result || null,
+        documents_read: outcome.read || null,
+        documents_key: outcome.status === 'failed' ? null : documentsKey(notice, matchProducts.key),
+        error: outcome.error || null,
+        model: RULES_VERSION,
+        analyzed_at: new Date().toISOString(),
+      });
+    }
+    await onProgress?.(readCount + failed, queue.length);
+  }
+  return { read: readCount, failed, left: queue.length - next };
+}

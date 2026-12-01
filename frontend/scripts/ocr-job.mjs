@@ -9,7 +9,7 @@
 // On the private server (documents on its disk, STORAGE_BACKEND=disk; lib/ocrTrigger.mjs starts it there) it first
 // fetches the waiting scanned files that are not on the disk yet from PS-PhilGEPS (lib/sourceFetch.mjs), so they are
 // read without downloading them out of Supabase Storage. By hand: scripts/fetch-waiting.mjs.
-import { analyzePending, loadMatcher } from '../src/lib/psDocs.mjs';
+import { analyzePending, loadMatcher, readClosedScreened } from '../src/lib/psDocs.mjs';
 import { readTenderDocuments, screenedFirst, tendersToRead } from '../src/lib/philgepsSync.mjs';
 import { admin, saveOcrStatus } from '../src/lib/ocrQueue.mjs';
 import { fetchWaitingFromSource } from '../src/lib/sourceFetch.mjs';
@@ -33,6 +33,9 @@ async function main() {
   // PS-PhilGEPS: at most half the time, so PhilGEPS gets its turn too
   const ps = await analyzePending({ maxMs: RUN_MS / 2, notices, onProgress: (done, total) => log(`PS-PhilGEPS tender ${done} of ${total}`) });
   log('PS-PhilGEPS:', JSON.stringify(ps));
+  // Closed Screened tenders with no complete line yet (gone from the Sync's notices, so analyzePending skips them)
+  const closed = await readClosedScreened({ maxMs: RUN_MS / 8, notices, onProgress: (done, total) => log(`Closed Screened tender ${done} of ${total}`) });
+  log('Closed Screened:', JSON.stringify(closed));
 
   // PhilGEPS: downloaded documents not read yet, or scanned and not read with OCR yet
   const matchProducts = await loadMatcher(supabase);
@@ -54,7 +57,7 @@ async function main() {
     }
   }
   log(`PhilGEPS: read ${read}, not finished ${failed}, waiting ${unread.length - read - failed}`);
-  return `PS-PhilGEPS read ${ps.read ?? 0}, PhilGEPS read ${read}`;
+  return `PS-PhilGEPS read ${ps.read ?? 0} (closed Screened ${closed.read}), PhilGEPS read ${read}`;
 }
 
 main()
