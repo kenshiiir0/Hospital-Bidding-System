@@ -31,24 +31,26 @@ export function activeTender(bid, active) {
 /** PhilGEPS tenders that still ask for one of our active products (not package or lot tenders). A screened tender
  * (screened: has('philgeps', ref)) always stays, so the team can still find and search it (user, 2026-10-27). */
 export function activeTenders(bids, active, screened) {
-  // (not a one-lot or package tender, screened or not: user 2026-11-26)
-  return bids.map((bid) => activeTender(bid, active)).filter((bid) => bid.matched_molecules?.length || (screened?.has('philgeps', bid.ref_no) && !bid.lot));
+  // (a screened one-lot or package tender stays listed again: user 2026-12-01)
+  return bids.map((bid) => activeTender(bid, active)).filter((bid) => bid.matched_molecules?.length || screened?.has('philgeps', bid.ref_no));
 }
 
 /** PS data ({ notices, analysis }) with archived molecules taken out of notice matches and document items, and
  * package or lot tenders left with none. */
 export function activePsData(data, active) {
   if (!data) return data;
-  // Tenders bought as one package or lot, by their documents or by the notice's Line Item Details giving "1 Lot"
-  // (lib/packageTender.js); no products, no notice lines
+  // Tenders bought as one package or lot, by their documents or by the notice (lib/packageTender.js): marked `lot`
+  // (the LOT pill), their products and lines KEPT. They were emptied and hidden everywhere; the user then asked for
+  // all of them back (2026-12-01: "Please bring back it all back and not hide here in general"): General lists them
+  // with their molecules, a screened one stays in Screened; only Filtered leaves an unscreened one out (app/page.js)
   const packaged = new Set([
     // (the documents' word counts only while the website's Lot Type is unknown or says Single Lot)
     ...Object.entries(data.analysis || {}).filter(([ref, r]) => isPackageTender('', r?.result?.package) && noticeLotType(data.notices?.[ref]) !== 'multi').map(([ref]) => ref),
     ...Object.entries(data.notices || {}).filter(([, n]) => noticeOneLot(n)).map(([ref]) => ref),
   ]);
-  const keep = (ref, name) => !packaged.has(ref) && (!active || active.has(name));
+  const keep = (ref, name) => !active || active.has(name);
   const notices = Object.fromEntries(
-    Object.entries(data.notices || {}).map(([ref, n]) => [ref, n ? { ...n, ...(n.matched && { matched: n.matched.filter((name) => keep(ref, name)) }), ...(packaged.has(ref) && { lot: true, matched_items: [] }) } : n])
+    Object.entries(data.notices || {}).map(([ref, n]) => [ref, n ? { ...n, ...(n.matched && { matched: n.matched.filter((name) => keep(ref, name)) }), ...(packaged.has(ref) && { lot: true }) } : n])
   );
   const analysis = Object.fromEntries(
     Object.entries(data.analysis || {}).map(([ref, r]) => {

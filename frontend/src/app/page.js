@@ -632,9 +632,9 @@ function BidMatch() {
   const psProductsOf = (row) => [...new Set([...(psNotice(row)?.matched || []), ...(psReading(row)?.result?.items || []).flatMap((i) => i.our_products)])];
   const psKey = (row) => `ps:${psRefOf(row) || row.cells[0]}`;
   // Screened tenders always stay in the list (findable by search) even without our products now
-  // (a tender bought as one lot is not listed even while it is still screened: lib/screenedLots.mjs takes it out of
-  // Screened at the next Sync; user 2026-11-26 "remove it from bid match and screened")
-  const psOurs = (psList?.rows || []).filter((row) => psProductsOf(row).length || (screened.has('ps', psRefOf(row)) && !psNotice(row)?.lot));
+  // (Filtered: a tender bought as one lot only when it is screened; General lists them all with their molecules and
+  // the LOT pill: user 2026-12-01 "bring back it all back and not hide here in general")
+  const psOurs = (psList?.rows || []).filter((row) => (psProductsOf(row).length && !psNotice(row)?.lot) || screened.has('ps', psRefOf(row)));
   // Opening this page reads the new ones: labelled NEW for this visit, gone from the sidebar count
   const psSeenNow = useSeenOnOpen(news.ready ? psOurs.filter((row) => news.isNewPs(psKey(row))).map(psKey) : []);
   // Who started the Sync that fetched the current PS-PhilGEPS list (the status row describes the last run)
@@ -824,9 +824,7 @@ function BidMatch() {
   // screened yet goes to Screened Tenders, saved as "Add to Screened" in View details saves it. A window first says
   // how many; nothing is saved before "Screen".
   // (a PS-PhilGEPS row without a notice number can't be screened in View details either)
-  // Never a tender bought as one lot (lib/packageTender.js): not an opportunity (user, 2026-11-26, PS 163216 "Why did we
-  // fetched this? It says single lot": Screen All had screened it, and a screened tender always stays listed)
-  const toScreen = screened.rows ? filtered.filter((t) => !t.lot && !screened.has(t.source, t.ref) && (t.source !== 'ps' || psRefOf(t.row))) : [];
+  const toScreen = screened.rows ? filtered.filter((t) => !screened.has(t.source, t.ref) && (t.source !== 'ps' || psRefOf(t.row))) : [];
   const alreadyScreened = screened.rows ? filtered.filter((t) => screened.has(t.source, t.ref)).length : 0;
   const screenAll = async () => {
     setScreening((s) => ({ ...s, saving: true, error: '' }));

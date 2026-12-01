@@ -8,6 +8,7 @@ import { visionBackfill } from '@/lib/ocrVision.mjs';
 import { admin } from '@/lib/ocrQueue.mjs';
 import { triggerOcr } from '@/lib/ocrTrigger.mjs';
 import { USES_DISK } from '@/lib/db/index.mjs';
+import { restoreScreenedLots } from '@/lib/restoreScreened';
 
 // Reading documents and hospital pages takes a while; the work below stops well before this limit
 export const maxDuration = 300;
@@ -37,6 +38,8 @@ export async function GET(request) {
     return Response.json({ ok: false }, { status: 401 });
   }
   after(async () => {
+    // Once per start: the tenders taken out of Screened as one lot are put back (lib/restoreScreened.js)
+    await restoreScreenedLots(admin()).then((r) => r.length && console.log(`[screened] put back ${r.length} one-lot tenders`));
     // 0. PhilGEPS (notices) Sync: log out a session a cut-off round left behind (never while a Sync runs)
     await sweepSession().then((r) => r.loggedOut && console.log('[philgeps] logged out a leftover session'));
     // Steps 2–4 each read every PS-PhilGEPS notice and reading (~2 MB) from Supabase; every 5 minutes around the

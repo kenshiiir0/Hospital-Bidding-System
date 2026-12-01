@@ -268,7 +268,8 @@ export function PsPortalProvider({ children }) {
   }, [data]);
   const ours = (row) => {
     const ref = psRefOf(row);
-    return Boolean(data?.notices?.[ref]?.matched?.length || data?.analysis?.[ref]?.result?.items?.length);
+    // (not a tender bought as one lot: those are listed in Bid Match's General and, screened, in Screened Tenders)
+    return !data?.notices?.[ref]?.lot && Boolean(data?.notices?.[ref]?.matched?.length || data?.analysis?.[ref]?.result?.items?.length);
   };
   // Today's Philippine date, read in the browser after mount and every minute (rolls over at midnight; reading
   // the clock while rendering would differ between the server and the browser), as on the PhilGEPS page
