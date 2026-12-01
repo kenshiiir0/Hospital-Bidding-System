@@ -10,8 +10,9 @@ export const maxDuration = 300;
 export async function POST(request) {
   if (!hasCronSecret(request)) return Response.json({ ok: false }, { status: 401 });
   let refs;
+  let text;
   try {
-    ({ refs } = await request.json());
+    ({ refs, text } = await request.json());
   } catch {
     refs = null;
   }
@@ -19,7 +20,7 @@ export async function POST(request) {
     return Response.json({ ok: false, error: 'Send { "refs": ["148258", ...] }: 1 to 20 notice numbers.' }, { status: 400 });
   }
   try {
-    return Response.json({ ok: true, tenders: await readTendersNow(refs.map(String)) });
+    return Response.json({ ok: true, tenders: await readTendersNow(refs.map(String), { withText: text === true }) });
   } catch (e) {
     return Response.json({ ok: false, error: e.message }, { status: 500 });
   }

@@ -11,7 +11,7 @@
 //    files.
 // Nothing is deleted: no file, no reading, no Screened entry. Returns what was read, line by line, so the caller sees it.
 import { admin, Session, STALE_RUN_MS, readNotice } from './psSync.mjs';
-import { RULES_VERSION, documentsKey, loadMatcher, readDocuments } from './psDocs.mjs';
+import { RULES_VERSION, documentPages, documentsKey, loadMatcher, readDocuments } from './psDocs.mjs';
 
 const BUCKET = 'ps-documents';
 
@@ -39,7 +39,7 @@ const line = (i) => ({
 
 /** refs: notice numbers. Returns one entry per tender: { ref, files_kept, fetched, status, accuracy, one_lot, lines,
  * set_aside, error ... }. Stops starting new tenders after maxMs (the rest come back as { ref, left: true }). */
-export async function readTendersNow(refs, { maxMs = 240000 } = {}) {
+export async function readTendersNow(refs, { maxMs = 240000, withText = false } = {}) {
   const started = Date.now();
   const supabase = admin();
   const matchProducts = await loadMatcher(supabase);
@@ -105,7 +105,25 @@ export async function readTendersNow(refs, { maxMs = 240000 } = {}) {
         read: (outcome.read || []).map((d) => `${d.kind}${d.ocr_pages ? ` (OCR ${d.ocr_pages} p)` : ''}`),
         lines: (outcome.result?.items || []).map(line),
         set_aside: (outcome.result?.outside_table || []).filter((o) => o.why).map((o) => ({ products: o.our_products, why: o.why, written: String(o.line).slice(0, 120), source: o.source })),
+        // Lines naming our products that are no table row (specification text, a list): shown, never counted
+        mentions: (outcome.result?.outside_table || []).filter((o) => !o.why).slice(0, 12).map((o) => ({ products: o.our_products, written: String(o.line).slice(0, 120), source: o.source })),
       });
+      // For checking a reading by hand: the files' lines around every mention of our products (withText)
+      if (withText) {
+        const names = [...new Set((outcome.result?.outside_table || []).flatMap((o) => o.our_products || []).concat((outcome.result?.items || []).flatMap((i) => i.our_products || [])))];
+        const first = (name) => new RegExp(name.split(/\s+/)[0].slice(0, 6), 'i');
+        entry.text = [];
+        for (const doc of documents) {
+          const { pages } = await documentPages(supabase, BUCKET, doc).catch(() => ({ pages: [] }));
+          pages.forEach((page, p) => {
+            const keep = new Set();
+            page.lines.forEach((l, n) => {
+              if (names.some((name) => first(name).test(l))) for (let k = Math.max(0, n - 8); k <= Math.min(page.lines.length - 1, n + 8); k++) keep.add(k);
+            });
+            if (keep.size && entry.text.length < 12) entry.text.push({ file: doc.name, page: p + 1, lines: [...keep].sort((a, b) => a - b).map((k) => `${k}: ${page.lines[k]}`).slice(0, 120) });
+          });
+        }
+      }
     } catch (e) {
       entry.error = e.message;
     }
