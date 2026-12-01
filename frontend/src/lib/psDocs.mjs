@@ -26,7 +26,7 @@ import { noticeClosed, readAgain } from './readAgain.mjs';
 // Plain .mjs (no Next imports) so it can also be run directly with node.
 
 // (2026-11-21, same rules-64, PS 119747 and 121806 re-read by hand) a bidder's field ("Brand:") after a row's amount is cut; a priced row of our molecule in another form takes its unpriced copies with the same Item No. with it. // (2026-11-21, same rules-64, PS 121823 re-read by hand, the others at their next reading: the month's download budget is used up) words of another column after a row's Total are cut; an item code's digits and a description wrapped in its cell on the lines below are the row's (strength, pack volume, form); a page scanned column by column with descriptions all in capitals is put back together. // (2026-11-21, same rules-64, no re-read: the month's reading budget was used up; PhilGEPS 13318682 corrected by hand) a page headed as a hazardous / high-alert / cytotoxic drugs list holds no rows. (2026-11-14, same rules-64, affected tenders re-read by hand: in a tender of lots, a row without Qty/ABC is set aside when its lot is priced row by row, itemisedLots.) rules-64: scanned margin marks after the last amount; a total on its own line, or the total of a row, corrects a one-digit misread of the price or quantity; a one-digit price cell (PS 114413). rules-63: a lot's rows by Item No. unless only a few have one. rules-62: a list of lots with amounts opens no lot; a lot's rows by Item No. only when most have one. rules-61: lot headings with a title in capitals or a letter (LOT 10 ANTINEOPLASTIC, LOT 8-A). rules-60: a lot ends at its subtotal or a LINE ITEMS heading; a lot's rows counted by Item No. rules-59: of several lots only those with every molecule ours count. rules-58: one lot with line items is shown, a lot's rows show without their ABC, their Source to check. rules-57: only one whole lot is hidden; several lots, or line items with lots, are read, each row tagged with its lot. rules-56: amounts without centavos (an Excel list) read when they multiply out. rules-55: the peso sign scanned as P; pages scanned column by column put back together when they add up; a row cut mid-phrase goes on past a blank line. rules-54: a product only in a "with ..." after another of ours is an accessory. rules-53: price-first numbers lines and a row number two lines above end/start a row; scanned peso signs, stray end marks and cut totals; 'mi' = mL. rules-52: bid dates from their own sentence only, never a form's revision date or a long-past date; month names only. rules-51: only a table row with its quantity and ABC counts as ours (the rest set aside for checking). rules-50: the Bid Data Sheet's "number of lot(s): One (1)" makes a tender a lot (hidden), checked first. rules-49: a page's amount meaning only where it makes sense for the row (box prices, garbled totals); quantity-first next rows end a row. rules-48: a row's look-ahead ends at the next row's number; a scan's dotted thousands, 'rna' for mg and 'droDs' for drops; a loose mark after a row number; a strength-less priced row paired with its Item No.'s listing; a row's numbers after its bidder field; marks before the next row's name; a carried header naming one amount column checked against its page's rows. rules-47: a priced copy of a row is read even when an unpriced copy starts alike; Item | Qty | Unit | ABC | Description; '-' cells empty; the Price Schedule form's and offer/in-words columns are the bidder's; one amount meaning per page without a header; a row ends at its numbers and a lot heading; a '/' partner is a combination; the row's own form wins; a Schedule of Requirements quantity of 1 lot/package (or a price list headed by the whole as one lot) makes the tender a lot. rules-46: an ABC column that doesn't say per unit or total is read one way for its whole table, by which reading gives sensible unit prices; "ABC Unit Price" and "ABC Total" are one column each. rules-39: a chewable line only for a product our list states as chewable (Loratadine is a plain tablet). rules-38: our Bupivacaine is 0.5% as the Product List gives it, a line adding another percent strength (8% dextrose) is not ours, isobaric is. rules-37: concentration and our pack volume (bracket total ignored), whole row checked again (unit column form), rejected rows' copies dropped, a row's next lines read up to 8. rules-36: a volume-only product never against another strength, a product "in dextrose" needs dextrose. rules-35: our concentration x volume must give our amount, hospitals' shorthand (250MG/2ML), dosage form strict, a scan's "10 mg ml". rules-34: exact dosages (no concentration read as an amount, no concentration x volume), the same row kept once by its own number. rules-33: a quantity and amount alone on a row's last line end the row above. rules-32: a Price Schedule's bidder fields end a row, a dosage only from the row's own lines, delivery plan copies dropped. rules-31: big single amount is the total, unit price from total when they disagree, garbled amounts set aside, next row on a line cut, heading after the amounts, rows read once (best file first), package Schedule of Requirements. rules-30: only a table's rows are fetched (isTableRow; others kept as outside_table), a header starts at its own first line. rules-29: a row's price on its wrapped next line (with or without a header). rules-28: "Unit PR Price" and the bidder's empty bid columns, an empty Brand column keeps the description, Item | Qty | Unit | Description | amount, quantity on a scan's second line, dots in amounts, quantity written twice; worked-out amounts marked computed. rules-27: numbers lines below a row with no header, "... 100's box 50" rows, "Within twenty (20)" delivery; missing ABC/Unit or Total worked out. rules-26: a description going on with a strength ("100 mg tablet") is not the next row. rules-25: an ABC/unit of 100,000 or more is the ABC total. rules-24: one amount after the quantity (unit price for injectables, total for cheap tablets), delivery text and -do- set aside, only real unit words as units. rules-23: a long table's header carried to its next pages, rows read through their numbers line (up to 12 lines), delivery split and text columns after the numbers, ₱ signs, repeated rows without a quantity dropped. rules-22: a molecule's sub-rows (".01 250mg/ml ... 2,000 235.00 5,640,000.00") read as rows of their own; quantity before unit price when the total doesn't multiply out. rules-21: a dosage counts only in its molecule's own part of the line (lib/products.mjs ownPart). rules-20: several rows on one line never read by a header; Item No. + Unit on the line above a row; quantity above only under a Quantity-first header. rules-19: rows read by their table's header first (columns before the description from the left, after it from the right). rules-18: layouts Item | Description | Unit Price | Qty | Unit, Item | ABC Total | Description | Qty | Unit, Item | Unit | Description | Qty | Price, quantity on the line above ("200 PFS" / product / ABC per unit). rules-17: a Quantity column read on its own is used only when it agrees with the rows and never over a row whose quantity × price = total; "7.826" read as 7,826 when the total adds up. rules-16: a number whose next line starts with a strength unit ("1" / "g Vial") is never the quantity. rules-15: a quantity is a whole number (never an amount with centavos), unit "Ampule/Vial", numbered rows with no quantity read again without the Item No. (a bare number at the end; of two, the first). rules-14: an Item No. needs three rows numbered in order and is set aside only when it was read as the quantity; layouts Unit | Qty | Description, price before quantity, "pfs". rules-13: Item No. never the quantity. rules-12: each item keeps its row's text (written) for "As written". rules-11: the form under a table ("Purpose:", "Requested By") is never part of its last row. rules-10: scans straightened and table rules removed (ocr-3), rules left in a line, two-word units ("prefilled syringe"), a row's number when its quantity cell is empty, "Amikacide", "125mmg". rules-9: "<row no.> <unit> <description> <qty>" rows and rows broken over lines (the row number was read as the quantity). rules-8: misspelled names ("Rocorunium", "Epoeitin"). rules-7: molecule AND dosage (lib/products.mjs; B2B price list + PRODUCT LIST). rules-6: table products. rules-4: Word and Excel files, item codes like "DM14"
-const RULES_VERSION = 'rules-64';
+const RULES_VERSION = 'rules-65';
 const READABLE = /\.(pdf|docx|xlsx|jpe?g|png|zip)$/i;
 // A photo of the document posted as the tender's file, read by OCR like a scanned page (photoText)
 const PHOTO = /\.(jpe?g|png)$/i;
@@ -874,8 +874,8 @@ function readRow(lines, n) {
 /** "<description> <quantity> [unit] <amount>" with no quantity read otherwise ("68 Cefazolin sodium 1 g Vial 70
  * 10,500.00", "18 Cetirizine 10mg tablet 3000 pcs 2,100.00", "1 Amikacin ... 2ml 100 vial 215.00"): the whole number
  * before the amount (and its unit) is the quantity; the amount is the total or the unit price (TOTAL_AT_LEAST) */
-function oneAmount(line, parsed) {
-  if (parsed.quantity != null) return parsed;
+function oneAmount(line, parsed, rawLine = line) {
+  if (parsed.quantity != null) return amountAfterDescription(rawLine, parsed);
   const m = /^(.*[A-Za-z].*?)\s+(\d{1,3}(?:,\d{3})+|\d+)(?:\s+([A-Za-z][A-Za-z/.'’-]*))?\s+(\d[\d,]*\.\d{2})$/.exec(line);
   if (!m) return parsed;
   const [, before, qtyText, unit, amountText] = m;
@@ -884,10 +884,7 @@ function oneAmount(line, parsed) {
   const quantity = num(qtyText);
   const amount = num(amountText);
   if (!quantity) return parsed;
-  // Tablets, capsules, pieces cost little each: a large amount coming to ₱100 or less each is their total. Vials,
-  // ampules, syringes, bottles: the amount is the unit price (Sugammadex "40 vial 5,818.00") unless it can't be
-  const cheap = !INJECTABLE_FORM.test(`${before} ${unit || ''}`);
-  const isTotal = amount > LARGE_AMOUNT || (cheap && amount >= TOTAL_AT_LEAST && amount / quantity >= TOTAL_PER_UNIT_AT_LEAST && amount / quantity <= CHEAP_UNIT_PRICE_UP_TO);
+  const isTotal = amountIsTotal(amount, quantity, `${before} ${unit || ''}`);
   const item = /^(\d{1,4}(?:\.\d{1,2})?)[.)]?\s+/.exec(before);
   return {
     ...parsed,
@@ -898,6 +895,32 @@ function oneAmount(line, parsed) {
     ...(isTotal ? { total: amount } : { unit_price: amount }),
   };
 }
+
+// Tablets, capsules, pieces cost little each: a large amount coming to ₱100 or less each is their total. Vials,
+// ampules, syringes, bottles: the amount is the unit price (Sugammadex "40 vial 5,818.00") unless it can't be
+function amountIsTotal(amount, quantity, text) {
+  const cheap = !INJECTABLE_FORM.test(text);
+  return amount > LARGE_AMOUNT || (cheap && amount >= TOTAL_AT_LEAST && amount / quantity >= TOTAL_PER_UNIT_AT_LEAST && amount / quantity <= CHEAP_UNIT_PRICE_UP_TO);
+}
+
+// "<quantity> <unit> <description> <one amount>": the quantity came first, so the amount was left at the end of the
+// description ("20000 tablet Sevelamer 800mg tablet 692,600.00" under "Approved Budget for the Contract (ABC)", a
+// header the text layer prints after the row; PS 152976). Only when the line as written ends with that amount (before
+// any clean-up), so a strength or pack ("... 2.50 mg", "... 10.00 mL") never becomes a price
+function amountAfterDescription(line, parsed) {
+  if (parsed.unit_price != null || parsed.total != null || !(parsed.quantity > 0)) return parsed;
+  const m = /^(.*[A-Za-z].*?)\s+(\d[\d,]*\.\d{2})$/.exec(parsed.description || '');
+  if (!m || !line.trimEnd().endsWith(m[2])) return parsed;
+  const amount = num(m[2]);
+  // Another amount in the description ("Loratadine 10 mg tablet 1.000 2.00 2,000.00") is a row this can't read
+  if (!(amount > 0) || /\d\.\d{2}\b/.test(m[1])) return parsed;
+  // The first number may be the row number of a price list ("56 Ampule Atracurium ... 400.00", PS 158352): only a
+  // quantity no row number reaches (1,000 or more) or an amount that is clearly its line total is taken
+  const isTotal = amountIsTotal(amount, parsed.quantity, `${m[1]} ${parsed.unit || ''}`);
+  if (!isTotal && parsed.quantity < ROW_NUMBER_BELOW) return parsed;
+  return { ...parsed, description: m[1], ...(isTotal ? { total: amount } : { unit_price: amount }) };
+}
+const ROW_NUMBER_BELOW = 1000;
 
 // A heading or place in capitals after a row's last amount ("... 2,150.00 ANTIBACTERIALS", "... 1,038.00 LOT 3: ORAL
 // MEDICINES: TABLETS/CAPSULES", "... 2,000.00 GSO WAREHOUSE /"; PS 106978, PhilGEPS 13299861, 13298409)
@@ -954,7 +977,7 @@ export function parseItemLine(fullLine) {
   // gives the total, the one nearest the price when several do, e.g. "500 TABLET Amlodipine 5 mg Tablet 2
   // 1,000.00", or "55100000 vial Vancomycin ..., 1gram 3000 450.00 1,350,000.00" (55100000 is a stock number)
   const tail = /^(.*\S)\s+([\d,]+(?:\.\d+)?)\s+([\d,]+\.\d{2})$/.exec(line);
-  if (!tail) return oneAmount(line, priceBeforeQuantity(line, parsed));
+  if (!tail) return oneAmount(line, priceBeforeQuantity(line, parsed), fullLine);
   const [, rest, priceText, totalText] = tail;
   // "... <unit price> <quantity> <total>" ("9 Bupivacaine 0.5%, 5ml Solution for 350.00 2,000 700,000.00", PS 94918):
   // a whole number between two amounts is the quantity
@@ -980,7 +1003,7 @@ export function parseItemLine(fullLine) {
     // "33.01 Amikacin sulfate 250mg/ml, 2ml ampule 2,000 235.00 5,640,000.00", Philippine Heart Center): the
     // whole number right before the unit price is the quantity
     const before = parsed.quantity == null && /^(.*[A-Za-z].*?)\s+(\d[\d,]*)$/.exec(rest);
-    if (!before || STRENGTH_UNIT_START.test(priceText)) return oneAmount(line, parsed);
+    if (!before || STRENGTH_UNIT_START.test(priceText)) return oneAmount(line, parsed, fullLine);
     const item = /^(\d{1,4}(?:\.\d{1,2})?)[.)]?\s+/.exec(before[1]);
     const description = item ? before[1].slice(item[0].length) : before[1];
     const unit = /([A-Za-z]+)$/.exec(description)?.[1];

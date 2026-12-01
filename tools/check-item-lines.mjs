@@ -31,7 +31,16 @@ const LINES = [
   ['500 tablets Amlodipine 5mg', { quantity: 500, unit: 'tablets' }],
   // Layouts ending in "<unit price> <total>"
   ['500 TABLET Amlodipine 5 mg Tablet 2 1,000.00', { quantity: 500, unit_price: 2, total: 1000 }],
-  ['55100000 vial Vancomycin 500mg, 1gram 3000 450.00 1,350,000.00', { item_no: '55100000', quantity: 3000, unit_price: 450 }],
+  ['55100000 vial Vancomycin 500mg, 1gram 3000 450.00 1,350,000.00', { item_no: '55100000', quantity: 3000, unit_price: 450 }],  // Quantity | Unit | Description | one ABC amount, header printed after the row (PS 152976, Basilan RFQ): the amount
+  // leaves the description; a strength after it ("2.50 mg") is never a price
+  ['20000 tablet Sevelamer 800mg tablet 692,600.00', { quantity: 20000, unit: 'tablet', total: 692600, description: 'Sevelamer 800mg tablet' }],
+  // 100 could be a row number and 450.00 isn't clearly a total: left unread rather than guessed
+  ['100 vial Cefazolin 1g vial 450.00', { unit_price: undefined, total: undefined }],
+  ['200 tab Folic acid 5mg tablet 2.50 mg', { quantity: 200, unit_price: undefined }],
+  // ... but not when the first number may be a price list's row number, nor with other amounts on the line
+  ['56 Ampule Atracurium besylate 10 mg/mL 2.5 mL Ampule 400.00', { unit_price: undefined, total: undefined }],
+  ['3 Tablet Loratadine 10 mg tablet 1.000 2.00 2,000.00', { unit_price: undefined, total: undefined }],
+  ['tablet 6,000 Capecitabine 500 mg tab od 45.00', { quantity: 6000, unit_price: 45 }],
 ];
 for (const [line, want] of LINES) expect(parseItemLine(line), want, line);
 
