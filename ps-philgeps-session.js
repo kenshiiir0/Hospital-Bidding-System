@@ -67,6 +67,14 @@ async function saveCookies(page) {
 // dashboard's Sync can use it, and marks PS-PhilGEPS as connected for every dashboard. The database settings:
 // SUPABASE_URL + SUPABASE_KEY, or DATA_BACKEND=dashboard + DASHBOARD_URL + CRON_SECRET (frontend/src/lib/db/index.mjs).
 async function shareSession() {
+    // PS_HOST_DASHBOARD_URL in .env (the office log-in laptop, tools/ps-connect-host.js): the session goes to that
+    // dashboard's database too when this laptop's own Sync link opens the log-in here, while the rest of the computer
+    // keeps its own database settings
+    const viaDashboard = (process.env.PS_HOST_DASHBOARD_URL || '').trim();
+    if (viaDashboard) {
+        process.env.DATA_BACKEND = 'dashboard';
+        process.env.DASHBOARD_URL = viaDashboard;
+    }
     const { serverDb } = await import('./frontend/src/lib/db/index.mjs');
     const db = serverDb();
     if (!db) throw new PsPhilgepsSessionError('CONNECT_FAILED', 'Logged in, but the database settings are missing (SUPABASE_URL + SUPABASE_KEY, or DATA_BACKEND=dashboard + DASHBOARD_URL + CRON_SECRET).');
