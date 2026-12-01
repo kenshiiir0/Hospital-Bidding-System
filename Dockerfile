@@ -58,7 +58,8 @@ COPY schema.sql ./
 # from Coolify's terminal: node ../tools/add-user.js <username or email> [password] (uses SUPABASE_URL/SUPABASE_KEY)
 # copy-to-private-db.mjs: copies the tables from Supabase into the private database (docs/COOLIFY.md)
 # check-own-login.mjs: tests an account with our own sign-in before it is switched on (docs/COOLIFY.md)
-COPY tools/apply-schema.js tools/add-user.js tools/import-auth-users.js tools/copy-to-private-db.mjs tools/check-own-login.mjs ./tools/
+# checkup.mjs + audit-readings.mjs: the regular system check-up, from /app/frontend: node ../tools/checkup.mjs
+COPY tools/apply-schema.js tools/add-user.js tools/import-auth-users.js tools/copy-to-private-db.mjs tools/check-own-login.mjs tools/checkup.mjs tools/audit-readings.mjs ./tools/
 COPY --from=build /app/frontend ./frontend
 
 # Next writes its runtime cache under .next; apply-schema writes /app/.schema-applied.

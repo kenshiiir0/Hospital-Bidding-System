@@ -1,6 +1,8 @@
 // Reading audit, both portals, Screened Tenders first: every molecule line read from the documents, checked the way
 // the team checks it by hand (user, 2026-10-27/28: "check every tender when we are correcting one"). Read-only.
 //   cd frontend && node --env-file=../.env ../tools/audit-readings.mjs [out.json]
+//   On the live server (Coolify > Terminal, in /app/frontend): node ../tools/audit-readings.mjs
+// It reads the database the code uses (lib/db/index.mjs: DATA_BACKEND=pg = the private database) and says which.
 // Reports:
 // 1. tenders with SOME lines complete (Qty + ABC/Unit or ABC Total) and others empty: a reading gap, never "the
 //    document has no prices" (those tenders have no complete line at all and are counted apart)
@@ -9,17 +11,17 @@
 // 3. unusual readings: numbers left in the name, quantity x ABC/Unit != ABC Total, Qty 0, amounts out of range
 // Each with the tender, the line as written and the file and page it came from.
 import { pathToFileURL } from 'node:url';
-import { createRequire } from 'node:module';
 import { writeFileSync } from 'node:fs';
 
 const root = process.cwd();
-const req = createRequire(`${root}/package.json`);
-const { createClient } = req('@supabase/supabase-js');
 const { loadMatcher } = await import(pathToFileURL(`${root}/src/lib/products.mjs`).href);
 const { rowAhead } = await import(pathToFileURL(`${root}/src/lib/psDocs.mjs`).href);
 const { lineIssues } = await import(pathToFileURL(`${root}/src/lib/readingAccuracy.mjs`).href);
 const { allRows } = await import(pathToFileURL(`${root}/src/lib/allRows.mjs`).href);
-const sb = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_KEY, { auth: { persistSession: false } });
+const { serverDb, closeServerDb, USES_PG } = await import(pathToFileURL(`${root}/src/lib/db/index.mjs`).href);
+const sb = serverDb();
+if (!sb) { console.log('No database settings (DATABASE_URL with DATA_BACKEND=pg, or SUPABASE_URL + SUPABASE_KEY).'); process.exit(1); }
+console.log(`Database read: ${USES_PG ? 'the private database (DATA_BACKEND=pg, the live system)' : process.env.DATA_BACKEND === 'dashboard' ? 'through the dashboard' : 'Supabase (the old copy since 2026-11-28)'}`);
 const match = await loadMatcher(sb);
 
 // Every open tender's document lines, both portals
@@ -105,4 +107,5 @@ console.log(`\n2. Not our strength/form any more: ${notOurs.length} lines`);
 for (const n of notOurs.slice(0, 40)) console.log(`   ${tag(n)}: ${n.products.join(', ')} | "${n.line.slice(0, 80)}" (${n.file})`);
 console.log(`\n3. Unusual: ${unusual.length} lines`);
 for (const u of unusual.slice(0, 40)) console.log(`   ${tag(u)}: ${u.why} | "${u.line.slice(0, 80)}" (${u.file})`);
+await closeServerDb();
 process.exit(0);
