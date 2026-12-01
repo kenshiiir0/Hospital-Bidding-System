@@ -523,7 +523,8 @@ export function readLineItems(root, matchMolecules) {
   return out;
 }
 
-async function readNotice(session, supabase, ref, matchMolecules, notKept = new Map()) {
+// (exported for lib/readNow.mjs: a tender named by hand gets its files downloaded again the same way)
+export async function readNotice(session, supabase, ref, matchMolecules, notKept = new Map()) {
   let root;
   for (let attempt = 1; ; attempt++) {
     root = parse(await getPage(session, `${HOST}/tenders/viewBidNotice/${ref}`));
