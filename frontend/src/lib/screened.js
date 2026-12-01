@@ -3,7 +3,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { stillReading } from '@/lib/documentsReading';
 import { supabase } from '@/lib/supabase';
-import { downloadOpportunityWorkbook, moleculeText, philgepsTender, PS_SR_NO, psRefOf, psTender } from '@/lib/opportunityWorkbook';
+import { downloadOpportunityWorkbook, moleculeRows, moleculeText, philgepsTender, PS_SR_NO, psRefOf, psTender } from '@/lib/opportunityWorkbook';
 import { activePsData, loadActiveNames } from '@/lib/activeProducts';
 import { psReadings, psSnapshot } from '@/lib/psData';
 
@@ -225,14 +225,25 @@ const priceNumber = (cell) => {
   const value = Number(cell.replace(LINE_NUMBER, '').replace(/,/g, ''));
   return cell.trim() && Number.isFinite(value) ? value : null;
 };
+// Copies saved before 2026-11-21 list a tender's products in one cell ("Letrozole, Ondansetron, Sevelamer") when no
+// line had been read yet: one product per row, as the export writes them now
+const oneProductPerRow = (molecules) =>
+  molecules.flatMap((row) => {
+    const [molecule, qty, unitPrice, total] = row;
+    const namesOnly = typeof molecule === 'string' && !qty && unitPrice == null && total == null;
+    return namesOnly && molecule.includes(', ') ? molecule.split(', ').map((name) => [name, '', null, null, null]) : [row];
+  });
 const revive = (tender) => ({
   ...tender,
-  molecules: (tender.molecules || []).map(([molecule, qty, unitPrice, total]) => [
-    typeof molecule === 'string' ? moleculeText(molecule.replace(LINE_NUMBER, '')) : molecule,
-    typeof qty === 'string' ? qty.replace(LINE_NUMBER, '') : qty,
-    priceNumber(unitPrice),
-    total,
-  ]),
+  molecules: oneProductPerRow(
+    (tender.molecules || []).map(([molecule, qty, unitPrice, total, quantity]) => [
+      typeof molecule === 'string' ? moleculeText(molecule.replace(LINE_NUMBER, '')) : molecule,
+      typeof qty === 'string' ? qty.replace(LINE_NUMBER, '') : qty,
+      priceNumber(unitPrice),
+      total,
+      quantity,
+    ])
+  ),
   closing: ISO_TIME.test(tender.closing || '') ? new Date(tender.closing) : tender.closing,
   lastUpdated: ISO_TIME.test(tender.lastUpdated || '') ? new Date(tender.lastUpdated) : tender.lastUpdated,
 });
@@ -263,7 +274,13 @@ async function currentTenders(list) {
           : null;
     // Removed from the lists (a package or lot tender, or none of our products left): left out of the export
     if (current && !current.molecules?.length) return null;
-    if (!current) return saved;
+    if (!current) {
+      // Closed and gone from Bid Match (user, 2026-12-01: 18 screened tenders came out names-only): its documents' lines
+      // read since it was screened, else the saved copy
+      const reading = r.source === 'ps' ? ps?.analysis?.[r.ref] : null;
+      const read = reading?.status === 'done' ? moleculeRows(null, reading.result?.items, []) : [];
+      return hasLines(read) ? { ...saved, molecules: read } : saved;
+    }
     return hasLines(current.molecules) || !hasLines(saved.molecules) ? current : { ...current, molecules: saved.molecules };
   });
 }

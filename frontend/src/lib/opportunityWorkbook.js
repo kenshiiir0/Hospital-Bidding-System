@@ -247,7 +247,7 @@ function itemRow(item) {
 // Molecule rows: the documents hold the real data, so a product with lines read in the bid documents (lines
 // with a quantity; others are context such as "Project Name: ...") gets those, and the notice's own item lines
 // fill in only the products the documents don't give; else just our product names
-function moleculeRows(noticeItems, documentItems, productNames) {
+export function moleculeRows(noticeItems, documentItems, productNames) {
   // (a document row with its quantity and no ABC, psDocs.mjs no_abc, gives way to the notice's line for the product
   // when that one has its budget: PS 159390)
   const noticePriced = new Set((noticeItems || []).filter((item) => item.total != null || item.unit_price != null).flatMap((item) => item.products || []));
