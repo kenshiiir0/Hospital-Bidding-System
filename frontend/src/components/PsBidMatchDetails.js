@@ -156,6 +156,12 @@ function FromDocuments({ reading, tenderRef, documents, noticeItems, lot, lotTyp
       {/* Always shown, as on PhilGEPS, so Attached documents sits in the same place on both portals */}
       <PanelSection title={`Molecule tracker${items.length ? ` (${items.length} lines naming our products)` : ''}`}>
         <ReadingAlertBox accuracy={reading?.result?.accuracy} reading={stillReading(reading?.documents_read)} />
+        {/* A tender bought as one lot, opened from General: its lines are shown, with what it is */}
+        {lot && items.length > 0 && (
+          <p className="mb-2 text-xs text-black/62">
+            This tender is bought as <span className="font-medium">one lot</span> (the whole contract goes to one bidder), so it is listed in General only, not in Filtered.
+          </p>
+        )}
         {/* A request for quotation: quantities and no budget per item (psDocs.mjs no_abc) */}
         {items.some((i) => i.no_abc) && (
           <p className="mb-2 text-xs text-black/62">

@@ -31,8 +31,8 @@ export function activeTender(bid, active) {
 /** PhilGEPS tenders that still ask for one of our active products (not package or lot tenders). A screened tender
  * (screened: has('philgeps', ref)) always stays, so the team can still find and search it (user, 2026-10-27). */
 export function activeTenders(bids, active, screened) {
-  // (a screened one-lot or package tender stays listed again: user 2026-12-01)
-  return bids.map((bid) => activeTender(bid, active)).filter((bid) => bid.matched_molecules?.length || screened?.has('philgeps', bid.ref_no));
+  // (not a one-lot or package tender, screened or not: user 2026-11-26)
+  return bids.map((bid) => activeTender(bid, active)).filter((bid) => bid.matched_molecules?.length || (screened?.has('philgeps', bid.ref_no) && !bid.lot));
 }
 
 /** PS data ({ notices, analysis }) with archived molecules taken out of notice matches and document items, and
@@ -40,9 +40,9 @@ export function activeTenders(bids, active, screened) {
 export function activePsData(data, active) {
   if (!data) return data;
   // Tenders bought as one package or lot, by their documents or by the notice (lib/packageTender.js): marked `lot`
-  // (the LOT pill), their products and lines KEPT. They were emptied and hidden everywhere; the user then asked for
-  // all of them back (2026-12-01: "Please bring back it all back and not hide here in general"): General lists them
-  // with their molecules, a screened one stays in Screened; only Filtered leaves an unscreened one out (app/page.js)
+  // (the LOT label), their products and lines KEPT, so General lists them fetched, with their molecules (user,
+  // 2026-12-01: "Hide it in filtered. Put it in general fetched and put a Lot label"). Filtered, the PS-PhilGEPS
+  // page and Screened leave them out (app/page.js, PsPortal.js, lib/screenedLots.mjs)
   const packaged = new Set([
     // (the documents' word counts only while the website's Lot Type is unknown or says Single Lot)
     ...Object.entries(data.analysis || {}).filter(([ref, r]) => isPackageTender('', r?.result?.package) && noticeLotType(data.notices?.[ref]) !== 'multi').map(([ref]) => ref),
