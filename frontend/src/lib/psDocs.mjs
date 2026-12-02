@@ -6,6 +6,7 @@ import { extractText, getDocumentProxy } from 'unpdf';
 import { OCR_STILL_GOOD, OCR_VERSION, QUANTITY_COLUMN_MARK, ocrImage, ocrPdfPages } from './ocr.mjs';
 import { BDS_ONE_LOT, PACKAGE_ROW } from './packageTender.js';
 import { dropFiles, fullyRead } from './documentKeep.mjs';
+import { setAsideProducts } from './toCheck.mjs';
 import { DOWNLOAD_BUDGET_MESSAGE, countDownload, downloadsOverBudget } from './usageMeter.mjs';
 import { docsIdle, docsStamp, markDocsIdle } from './docsIdle.mjs';
 import { gunzipSync, gzipSync } from 'node:zlib';
@@ -2050,19 +2051,20 @@ export async function readDocuments(supabase, bucket, documents, matchProducts, 
       i.no_abc = true;
       continue;
     }
-    outside.push({ our_products: i.our_products, line: i.written || i.line, source: i.source, why: i.quantity == null ? 'no quantity' : 'no ABC' });
+    // (with what was read of it: shown under the Molecule tracker and in the Excel, lib/toCheck.mjs)
+    outside.push({ our_products: i.our_products, line: i.written || i.line, source: i.source, why: i.quantity == null ? 'no quantity' : 'no ABC', ...(i.quantity != null && { quantity: i.quantity, unit: i.unit || null }), ...(i.description && { description: i.description }) });
     items.splice(k, 1);
   }
   if (!read.some((d) => d.kind !== 'unsupported')) return { status: 'skipped', read, error: 'No PDF, Word or Excel documents.' };
   if (!texts.length) return { status: 'skipped', read, error: 'No readable text (scanned or damaged documents).' };
   // The files' text, for reading them again without downloading them (only a tender of ours: the others' files
   // are let go after reading, lib/documentKeep.mjs)
-  if (items.length) await saveTexts(supabase, bucket, toCache);
+  if (items.length || outside.some((o) => o.why)) await saveTexts(supabase, bucket, toCache);
   return {
     status: 'done',
     read,
     // How well it was read (lib/readingAccuracy.mjs): the "Check reading" alert at 70% or below, both portals
-    result: { bid_data_sheet: readBidDataSheet(clean(texts.join('\n'))), items, outside_table: outside.slice(0, 100), accuracy: readingAccuracy({ items, outside, read }),...((isPackage || many || lineItems) && { package: whole }), ...(lotsLeftOut.length && { lots_left_out: lotsLeftOut }) },
+    result: { bid_data_sheet: readBidDataSheet(clean(texts.join('\n'))), items, outside_table: [...outside.filter((o) => o.why), ...outside.filter((o) => !o.why).slice(0, 100)], accuracy: readingAccuracy({ items, outside, read }),...((isPackage || many || lineItems) && { package: whole }), ...(lotsLeftOut.length && { lots_left_out: lotsLeftOut }) },
   };
 }
 
@@ -2279,7 +2281,8 @@ export async function analyzePending({ maxMs = 200000, refs: only, notices: give
       // Read to the end and none of ours (not Screened either): its files aren't kept. The names go with the
       // reading, so the Sync doesn't download them again (psSync.mjs readNotice; lib/documentKeep.mjs)
       let removed = [];
-      if (outcome.result && !outcome.result.items?.length && !notice.matched?.length && !isScreened.has(ref) && fullyRead(outcome.status, outcome.read)) {
+      // (a table line of ours without its Qty or ABC makes the tender ours too: its files stay, to check it by hand)
+      if (outcome.result && !outcome.result.items?.length && !setAsideProducts(outcome.result.outside_table).length && !notice.matched?.length && !isScreened.has(ref) && fullyRead(outcome.status, outcome.read)) {
         const kept = await dropFiles(supabase, 'ps-documents', notice.documents);
         removed = kept.filter((d) => d.removed).map(({ name, size, url, path }) => ({ name, size, url, path }));
       }

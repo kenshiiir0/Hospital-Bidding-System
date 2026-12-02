@@ -7,6 +7,7 @@ import { triggerOcr } from './ocrTrigger.mjs';
 import { isPackageTender } from './packageTender.js';
 import { readAgain } from './readAgain.mjs';
 import { dropFiles, fullyRead, screenedRefs } from './documentKeep.mjs';
+import { setAsideProducts } from './toCheck.mjs';
 
 // PhilGEPS (notices.philgeps.gov.ph) document Sync without a browser, so it runs on the deployed dashboard's
 // server. Same steps the team does by hand (and documents.js does with Chrome on a team computer), sent as the
@@ -690,7 +691,8 @@ export async function screenedFirst(supabase, tenders) {
 export async function readTenderDocuments(supabase, matchProducts, o, details) {
   const outcome = await readDocuments(supabase, BUCKET, details.documents, matchProducts);
   const items = outcome.result?.items || [];
-  const products = [...new Set(items.flatMap((i) => i.our_products))];
+  // (the molecules of the table lines set aside for a missing Qty or ABC too: never hidden, lib/toCheck.mjs)
+  const products = [...new Set([...items.flatMap((i) => i.our_products), ...setAsideProducts(outcome.result?.outside_table)])];
   // A tender bought as one package or lot isn't ours to bid on: no molecules (lib/packageTender.js)
   const packaged = isPackageTender(o.items_text, outcome.result?.package);
   const matched = packaged ? [] : [...new Set([...matchProducts(`${o.title || ''}\n${o.items_text || ''}`), ...products])];

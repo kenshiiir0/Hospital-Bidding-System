@@ -69,7 +69,8 @@ import {
 import { supabase } from "@/lib/supabase";
 import { LIVE_BY_ASKING, watchTables } from "@/lib/live";
 import { authFetch } from "@/lib/authFetch";
-import { ReadingAlertTag } from "@/components/ReadingAlert";
+import { ReadingAlertTag, ToCheckTag } from "@/components/ReadingAlert";
+import { setAsideProducts, tenderGaps } from "@/lib/toCheck.mjs";
 
 const EXCLUDED_KEY = "excludedProducts";
 // Sort choices, the same as the PS-PhilGEPS lists (PsFilters.js PS_SORTS); the first is the default
@@ -182,6 +183,20 @@ function DocumentCount({ bid }) {
           accuracy={d.documents_accuracy}
           reading={reading(bid)}
         />
+        {/* Molecules of ours with no complete line (lib/toCheck.mjs), once the documents are read */}
+        {d.documents_read_key && !bid.lot && (
+          <ToCheckTag
+            toCheck={
+              tenderGaps({
+                items: d.documents_items,
+                outside: d.documents_outside_table,
+                matched: bid.matched_molecules,
+                noticeItems: d.matched_items,
+              }).toCheck
+            }
+            reading={reading(bid)}
+          />
+        )}
       </span>
     );
   if (d.documents_status === "pick-up")
@@ -227,7 +242,7 @@ function PsRefLink({ row }) {
 }
 
 // A PS-PhilGEPS tender's downloaded documents (reading: scanned ones still being read with OCR)
-function PsDocumentCount({ notice, reading, accuracy }) {
+function PsDocumentCount({ notice, reading, accuracy, toCheck }) {
   if (!notice) return <span className="text-black/46">—</span>;
   if (notice.error)
     return <span className="text-xs text-[#B3312C]">Not read</span>;
@@ -242,6 +257,7 @@ function PsDocumentCount({ notice, reading, accuracy }) {
         </span>
       )}
       <ReadingAlertTag accuracy={accuracy} reading={reading} />
+      <ToCheckTag toCheck={toCheck} reading={reading} />
     </span>
   );
 }
@@ -864,13 +880,26 @@ function BidMatch() {
   const psNotice = (row) => psData?.notices?.[psRefOf(row)];
   const psReading = (row) => psData?.analysis?.[psRefOf(row)];
   // Our products of a PS-PhilGEPS tender: matched on the notice page or named in its documents (a notice titled
-  // only "Drugs and Medicines" lists its items in the documents)
+  // only "Drugs and Medicines" lists its items in the documents), a table line without its Qty or ABC included
+  // (user 2026-12-02: "Please show them all and do not hide them"; lib/toCheck.mjs)
   const psProductsOf = (row) => [
     ...new Set([
       ...(psNotice(row)?.matched || []),
       ...(psReading(row)?.result?.items || []).flatMap((i) => i.our_products),
+      ...setAsideProducts(psReading(row)?.result?.outside_table),
     ]),
   ];
+  // Its molecules with no complete line, once its documents are read (the "to check" label)
+  const psToCheck = (row) => {
+    const read = psReading(row);
+    if (read?.status !== "done" || psNotice(row)?.lot) return null;
+    return tenderGaps({
+      items: read.result.items,
+      outside: read.result.outside_table,
+      matched: psNotice(row)?.matched,
+      noticeItems: psNotice(row)?.matched_items,
+    }).toCheck;
+  };
   const psKey = (row) => `ps:${psRefOf(row) || row.cells[0]}`;
   // Screened tenders always stay in the list (findable by search) even without our products now
   // (never a tender bought as one lot in Filtered; General lists them, fetched, with their molecules and the LOT label:
@@ -1618,6 +1647,7 @@ function BidMatch() {
                               psReading(t.row)?.documents_read,
                             )}
                             accuracy={psReading(t.row)?.result?.accuracy}
+                            toCheck={psToCheck(t.row)}
                           />
                         )}
                       </div>

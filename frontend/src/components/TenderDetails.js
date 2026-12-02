@@ -7,7 +7,8 @@ import ResponsiveTable from '@/components/ResponsiveTable';
 import FetchedSection from '@/components/FetchedSection';
 import DocumentsPanel, { SourceLinks } from '@/components/DocumentsPanel';
 import { stillReading } from '@/lib/documentsReading';
-import { ReadingAlertBox } from '@/components/ReadingAlert';
+import { ReadingAlertBox, ToCheckBox } from '@/components/ReadingAlert';
+import { tenderGaps } from '@/lib/toCheck.mjs';
 import ScreenButton from '@/components/ScreenButton';
 import { abcOf, asWritten, moleculeText, philgepsTender, splitContact } from '@/lib/opportunityWorkbook';
 import PsDetailsPanel, { AbcAmount, ChecklistList, ComputedNote, KeyValueList, PanelSection, ProductPills, ReadingNote } from '@/components/PsDetailsPanel';
@@ -99,6 +100,9 @@ export default function TenderDetails({ bid, onClose }) {
   // Lines naming our products: from the notice's item list (scraper; missing until the next update) and from
   // the downloaded documents (Sync, philgepsSync.mjs), as in the PS-PhilGEPS molecule tracker
   const descriptionItems = d.matched_items;
+  // Our molecules with no complete line, and the lines that are only copies (lib/toCheck.mjs), once the description
+  // or the documents have been read
+  const gaps = d.matched_items !== undefined || d.documents_read_key ? tenderGaps({ items: d.documents_items, outside: d.documents_outside_table, matched, noticeItems: d.matched_items }) : null;
   // The documents hold the real data: their lines come first, and a product with lines there shows only those
   const inDocuments = new Set((d.documents_items || []).flatMap((item) => item.our_products || []));
   const items =
@@ -217,6 +221,7 @@ export default function TenderDetails({ bid, onClose }) {
       {/* Only the item lines that request our products */}
       <PanelSection title={`Molecule tracker${items?.length ? ` (${items.length} lines naming our products)` : ''}`}>
         <ReadingAlertBox accuracy={d.documents_accuracy} reading={stillReading(d.documents_read)} />
+        {!bid.lot && <ToCheckBox toCheck={gaps?.toCheck} reading={stillReading(d.documents_read)} />}
         {items === undefined ? (
           <p className="text-sm text-black/46">The next automatic update (hourly, 6 AM–5 PM) picks out the requested items for this tender.</p>
         ) : items.length === 0 ? (
@@ -243,7 +248,7 @@ export default function TenderDetails({ bid, onClose }) {
           />}</LotGroups>
         )}
         {items?.length > 0 && <ComputedNote items={items} abcOf={abcOf} />}
-        <SetAsideLines outside={d.documents_outside_table} documents={documents} bucket="philgeps-documents" tenderRef={bid.ref_no} />
+        <SetAsideLines outside={d.documents_outside_table} done={gaps?.done} documents={documents} bucket="philgeps-documents" tenderRef={bid.ref_no} />
       </PanelSection>
 
       {/* Full notice text, collapsed unless there are no requested items to show */}

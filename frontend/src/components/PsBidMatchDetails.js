@@ -6,7 +6,8 @@ import ScreenButton from '@/components/ScreenButton';
 import FetchedSection from '@/components/FetchedSection';
 import DocumentsPanel, { SourceLinks } from '@/components/DocumentsPanel';
 import { stillReading } from '@/lib/documentsReading';
-import { ReadingAlertBox } from '@/components/ReadingAlert';
+import { ReadingAlertBox, ToCheckBox } from '@/components/ReadingAlert';
+import { setAsideProducts, tenderGaps } from '@/lib/toCheck.mjs';
 import { abcOf, asWritten, moleculeText, psRefOf, psTender } from '@/lib/opportunityWorkbook';
 import { bidDateText, deliveryText } from '@/lib/bidDates';
 import { formatInstant } from '@/lib/format';
@@ -23,8 +24,9 @@ export default function PsBidMatchDetails({ data, row, lastSyncBy, onClose }) {
   const ref = psRefOf(row);
   const notice = data.notices?.[ref];
   const reading = data.analysis?.[ref];
-  // Our products: matched on the notice page or named in its documents
-  const products = [...new Set([...(notice?.matched || []), ...(reading?.result?.items || []).flatMap((i) => i.our_products)])];
+  // Our products: matched on the notice page or named in its documents, a table line without its Qty or ABC
+  // included (lib/toCheck.mjs: never hidden)
+  const products = [...new Set([...(notice?.matched || []), ...(reading?.result?.items || []).flatMap((i) => i.our_products), ...setAsideProducts(reading?.result?.outside_table)])];
   return (
     <PsDetailsPanel
       list={list}
@@ -64,7 +66,7 @@ export default function PsBidMatchDetails({ data, row, lastSyncBy, onClose }) {
       <PanelSection title="Our products" count={products.length} plain>
         <ProductPills names={products} />
       </PanelSection>
-      <FromDocuments reading={reading} tenderRef={ref} documents={notice?.documents} noticeItems={notice?.matched_items} lot={Boolean(notice?.lot)} lotType={notice?.lot_type} />
+      <FromDocuments reading={reading} tenderRef={ref} documents={notice?.documents} matched={notice?.matched} noticeItems={notice?.matched_items} lot={Boolean(notice?.lot)} lotType={notice?.lot_type} />
       <PsDocuments ref_={ref} notice={notice} syncedAt={data.syncedAt} />
     </PsDetailsPanel>
   );
@@ -136,8 +138,10 @@ function trackerItems(reading, noticeItems) {
   return { items: [...fromDocs, ...fromNotice], fromNotice: fromNotice.length };
 }
 
-function FromDocuments({ reading, tenderRef, documents, noticeItems, lot, lotType }) {
+function FromDocuments({ reading, tenderRef, documents, matched, noticeItems, lot, lotType }) {
   const { items, fromNotice } = trackerItems(reading, noticeItems);
+  // Our molecules with no complete line, and the lines that are only copies (lib/toCheck.mjs)
+  const gaps = reading?.status === 'done' ? tenderGaps({ items: reading.result.items, outside: reading.result.outside_table, matched, noticeItems }) : null;
   return (
     <>
       <PanelSection title="Bid data sheet (from the documents)">
@@ -157,6 +161,7 @@ function FromDocuments({ reading, tenderRef, documents, noticeItems, lot, lotTyp
       {/* Always shown, as on PhilGEPS, so Attached documents sits in the same place on both portals */}
       <PanelSection title={`Molecule tracker${items.length ? ` (${items.length} lines naming our products)` : ''}`}>
         <ReadingAlertBox accuracy={reading?.result?.accuracy} reading={stillReading(reading?.documents_read)} />
+        {!lot && <ToCheckBox toCheck={gaps?.toCheck} reading={stillReading(reading?.documents_read)} />}
         {/* A tender bought as one lot, opened from General: its lines are shown, with what it is */}
         {lot && items.length > 0 && (
           <p className="mb-2 text-xs text-black/62">
@@ -207,7 +212,7 @@ function FromDocuments({ reading, tenderRef, documents, noticeItems, lot, lotTyp
           />}</LotGroups>
         )}
         {items.length > 0 && <ComputedNote items={items} abcOf={abcOf} />}
-        {reading?.status === 'done' && <SetAsideLines outside={reading.result.outside_table} documents={documents} bucket="ps-documents" tenderRef={tenderRef} source="ps" />}
+        {gaps && <SetAsideLines outside={reading.result.outside_table} done={gaps.done} documents={documents} bucket="ps-documents" tenderRef={tenderRef} source="ps" />}
       </PanelSection>
     </>
   );

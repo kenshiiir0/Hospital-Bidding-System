@@ -56,8 +56,9 @@ export function activePsData(data, active) {
     Object.entries(data.analysis || {}).map(([ref, r]) => {
       const items = r?.result?.items;
       if (!items) return [ref, r];
-      const kept = items.map((i) => ({ ...i, our_products: (i.our_products || []).filter((name) => keep(ref, name)) })).filter((i) => i.our_products.length);
-      return [ref, { ...r, result: { ...r.result, items: kept } }];
+      const active_ = (list) => (list || []).map((i) => ({ ...i, our_products: (i.our_products || []).filter((name) => keep(ref, name)) })).filter((i) => i.our_products.length);
+      // (the lines set aside and the mentions too: they are shown since 2026-12-02, lib/toCheck.mjs)
+      return [ref, { ...r, result: { ...r.result, items: active_(items), ...(r.result.outside_table && { outside_table: active_(r.result.outside_table) }) } }];
     }),
   );
   return { ...data, notices, analysis };

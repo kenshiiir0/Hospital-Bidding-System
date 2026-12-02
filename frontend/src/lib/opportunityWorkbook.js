@@ -12,6 +12,8 @@ import { philgepsType, psType } from './tenderType';
 import { bidDateText, deliveryText } from './bidDates';
 // A package or lot tender (by its documents or description) has no rows, so it is left out
 import { isPackageTender } from './packageTender';
+// Table lines of ours without their Qty or ABC: never left out (lib/toCheck.mjs)
+import { setAsideLines, setAsideProducts } from './toCheck.mjs';
 
 const COLUMNS = [
   // header, width, header font size
@@ -247,7 +249,11 @@ function itemRow(item) {
 // Molecule rows: the documents hold the real data, so a product with lines read in the bid documents (lines
 // with a quantity; others are context such as "Project Name: ...") gets those, and the notice's own item lines
 // fill in only the products the documents don't give; else just our product names
-export function moleculeRows(noticeItems, documentItems, productNames) {
+// outside: the reading's outside_table. A molecule of ours named only on a table line without its Qty or ABC gets
+// that line, with whatever was read of it, so it is never missing from the sheet (user 2026-12-02: "Please show them
+// all and do not hide them. We might miss important and valuable offers"); a copy of a line already listed is not
+// added again
+export function moleculeRows(noticeItems, documentItems, productNames, outside) {
   // (a document row with its quantity and no ABC, psDocs.mjs no_abc, gives way to the notice's line for the product
   // when that one has its budget: PS 159390)
   const noticePriced = new Set((noticeItems || []).filter((item) => item.total != null || item.unit_price != null).flatMap((item) => item.products || []));
@@ -255,6 +261,12 @@ export function moleculeRows(noticeItems, documentItems, productNames) {
   const inDocuments = new Set(fromDocs.flatMap((item) => item.our_products || []));
   const fromNotice = (noticeItems || []).filter((item) => !(item.products || []).length || !item.products.every((p) => inDocuments.has(p)));
   const rows = [...fromDocs, ...fromNotice];
+  const listed = new Set(rows.flatMap((item) => item.our_products || item.products || []));
+  for (const o of setAsideLines(outside)) {
+    if (o.our_products.every((p) => listed.has(p))) continue;
+    for (const p of o.our_products) listed.add(p);
+    rows.push({ description: o.description || o.line, line: o.line, our_products: o.our_products, quantity: o.quantity ?? null, unit: o.unit || null });
+  }
   if (rows.length) return rows.map(itemRow);
   // No item lines read yet (e.g. scanned documents still being read with OCR): one row per product, as the team
   // writes one molecule per line. None of our products (or a package or lot tender): no rows, so the export leaves the tender out
@@ -272,7 +284,7 @@ export function philgepsTender(bid) {
     published: bid.publish_date || '',
     hospital: bid.procuring_entity || '',
     ref: bid.ref_no || '',
-    molecules: isPackageTender(bid.items_text, d.package) ? [] : moleculeRows(d.matched_items, d.documents_items, bid.matched_molecules || []),
+    molecules: isPackageTender(bid.items_text, d.package) ? [] : moleculeRows(d.matched_items, d.documents_items, bid.matched_molecules || [], d.documents_outside_table),
     // What the bid documents say, else the notice's description (as in View details)
     preBid: bidDateText(bds.prebid_conference) || d.pre_bid || '',
     bidOpening: bidDateText(bds.bid_opening) || d.bid_opening || '',
@@ -313,7 +325,7 @@ export function psTender(row, headers, notice, reading) {
   const schedule = notice?.schedule || {};
   const done = reading?.status === 'done' ? reading.result : null;
   const bds = done?.bid_data_sheet || {};
-  const products = [...new Set([...(notice?.matched || []), ...(done?.items || []).flatMap((i) => i.our_products)])];
+  const products = [...new Set([...(notice?.matched || []), ...(done?.items || []).flatMap((i) => i.our_products), ...setAsideProducts(done?.outside_table)])];
   // The notice's "closing" text sometimes runs on into "Date Last updated: 14-Oct-2026 09:11 AM ..."
   const lastUpdated = psDate(schedule.lastUpdated) || psDate(/Last updated:\s*([^\n]+)/i.exec(schedule.closing || '')?.[1]);
   return {
@@ -323,7 +335,7 @@ export function psTender(row, headers, notice, reading) {
     hospital: cell('Agency name'),
     ref: psRefOf(row) || '',
     // The notice page's own line items fill in the products the documents give no line for (psSync.mjs readLineItems)
-    molecules: moleculeRows(notice?.matched_items, done?.items, products),
+    molecules: moleculeRows(notice?.matched_items, done?.items, products, done?.outside_table),
     // Date and time only, like the team's sheet (the venue is in View details)
     preBid: schedule.prebid || bidDateText(bds.prebid_conference) || '',
     bidOpening: schedule.bidOpening || bidDateText(bds.bid_opening) || '',

@@ -37,9 +37,45 @@ const line = (i) => ({
   source: i.source,
 });
 
+// The files' text for checking a reading by hand (withText): true = the lines around every mention of our products;
+// 'full' = every line; { find } = the lines around the lines matching that pattern. pages: [numbers] and file: part
+// of a file's name choose what comes back (a long scan has more pages than one answer should carry).
+const TEXT_PAGES = 14;
+const TEXT_LINES = 3000;
+async function filesText(supabase, documents, names, { withText, pages: wanted, file }) {
+  const out = [];
+  const first = (name) => new RegExp(name.split(/\s+/)[0].slice(0, 6).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+  let find = null;
+  if (withText?.find) {
+    try {
+      find = new RegExp(String(withText.find).slice(0, 200), 'i');
+    } catch {
+      find = null;
+    }
+  }
+  const hit = (l) => (find ? find.test(l) : names.some((name) => first(name).test(l)));
+  const reach = withText?.reach >= 0 && withText.reach <= 60 ? withText.reach : 8;
+  for (const doc of documents) {
+    if (file && !doc.name.toLowerCase().includes(String(file).toLowerCase())) continue;
+    const { pages } = await documentPages(supabase, BUCKET, doc).catch(() => ({ pages: [] }));
+    pages.forEach((page, p) => {
+      if (wanted?.length && !wanted.includes(p + 1)) return;
+      const keep = new Set(withText === 'full' ? page.lines.keys() : []);
+      if (withText !== 'full') {
+        page.lines.forEach((l, n) => {
+          if (hit(l)) for (let k = Math.max(0, n - reach); k <= Math.min(page.lines.length - 1, n + reach); k++) keep.add(k);
+        });
+      }
+      if (keep.size && (wanted?.length || out.length < TEXT_PAGES)) out.push({ file: doc.name, page: p + 1, of: pages.length, lines: [...keep].sort((a, b) => a - b).map((k) => `${k}: ${page.lines[k]}`).slice(0, TEXT_LINES) });
+    });
+  }
+  return out;
+}
+
 /** refs: notice numbers. Returns one entry per tender: { ref, files_kept, fetched, status, accuracy, one_lot, lines,
- * set_aside, error ... }. Stops starting new tenders after maxMs (the rest come back as { ref, left: true }). */
-export async function readTendersNow(refs, { maxMs = 240000, withText = false } = {}) {
+ * set_aside, error ... }. Stops starting new tenders after maxMs (the rest come back as { ref, left: true }).
+ * textOnly: the files' text alone, nothing read again and nothing saved. */
+export async function readTendersNow(refs, { maxMs = 240000, withText = false, pages = null, file = null, textOnly = false } = {}) {
   const started = Date.now();
   const supabase = admin();
   const matchProducts = await loadMatcher(supabase);
@@ -80,6 +116,11 @@ export async function readTendersNow(refs, { maxMs = 240000, withText = false } 
         out.push({ ...entry, status: 'no files', error: 'No files are kept here and the notice page gave none.' });
         continue;
       }
+      if (textOnly) {
+        entry.text = await filesText(supabase, documents, [], { withText: withText || 'full', pages, file });
+        out.push(entry);
+        continue;
+      }
       const notice = { documents };
       const outcome = await readDocuments(supabase, BUCKET, documents, matchProducts, { ocrUntil: started + maxMs }).catch((e) => ({ status: 'failed', error: e.message }));
       const { data: before } = await supabase.from('ps_tender_analysis').select('documents_read').eq('ref', ref).maybeSingle();
@@ -106,24 +147,13 @@ export async function readTendersNow(refs, { maxMs = 240000, withText = false } 
         lines: (outcome.result?.items || []).map(line),
         set_aside: (outcome.result?.outside_table || []).filter((o) => o.why).map((o) => ({ products: o.our_products, why: o.why, written: String(o.line).slice(0, 120), source: o.source })),
         // Lines naming our products that are no table row (specification text, a list): shown, never counted
-        mentions: (outcome.result?.outside_table || []).filter((o) => !o.why).slice(0, 12).map((o) => ({ products: o.our_products, written: String(o.line).slice(0, 120), source: o.source })),
+        mentions: (outcome.result?.outside_table || []).filter((o) => !o.why).slice(0, 60).map((o) => ({ products: o.our_products, written: String(o.line).slice(0, 120), source: o.source })),
+        rules: RULES_VERSION,
       });
-      // For checking a reading by hand: the files' lines around every mention of our products (withText), or
-      // every line of every page (withText 'full': a scan whose quantity column was read elsewhere on the page)
+      // For checking a reading by hand: the files' text (filesText above)
       if (withText) {
         const names = [...new Set((outcome.result?.outside_table || []).flatMap((o) => o.our_products || []).concat((outcome.result?.items || []).flatMap((i) => i.our_products || [])))];
-        const first = (name) => new RegExp(name.split(/\s+/)[0].slice(0, 6), 'i');
-        entry.text = [];
-        for (const doc of documents) {
-          const { pages } = await documentPages(supabase, BUCKET, doc).catch(() => ({ pages: [] }));
-          pages.forEach((page, p) => {
-            const keep = new Set(withText === 'full' ? page.lines.keys() : []);
-            page.lines.forEach((l, n) => {
-              if (names.some((name) => first(name).test(l))) for (let k = Math.max(0, n - 8); k <= Math.min(page.lines.length - 1, n + 8); k++) keep.add(k);
-            });
-            if (keep.size && entry.text.length < 12) entry.text.push({ file: doc.name, page: p + 1, lines: [...keep].sort((a, b) => a - b).map((k) => `${k}: ${page.lines[k]}`).slice(0, withText === 'full' ? 400 : 120) });
-          });
-        }
+        entry.text = await filesText(supabase, documents, names, { withText, pages, file });
       }
     } catch (e) {
       entry.error = e.message;

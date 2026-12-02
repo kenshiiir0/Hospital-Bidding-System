@@ -8,14 +8,15 @@
 //   they are there but don't fit (lineIssues: Qty x ABC/Unit != ABC Total, Qty 0, an ABC/Unit out of range), 0.9 when
 //   the numbers fit and only an amount was left in the product's name (cosmetic), 0 when the line has no Qty or no ABC while other lines of the
 //   tender have theirs ("they are in a one table": a half-filled table is a reading gap). Documents with no prices
-//   at all (RFQs, Price Schedules left blank for bidders) are not a misreading and don't lower it.
+//   at all (RFQs, Price Schedules left blank for bidders) are not a misreading and don't lower it; nor does a copy
+//   without numbers of a line that is priced elsewhere (version 2, 2026-12-02).
 // - files: each readable file counts 1 when its text was read, 1/2 when scanned pages in it are still unread (OCR
 //   waiting or failed) or OCR found no text in it, 0 when it could not be read at all.
 // percent = lines share x files share (a tender read perfectly from half its files is read at 50%).
 // Plain .mjs (no Next imports): also used by node scripts.
 export const LOW_ACCURACY = 70;
 // Bumped when the way it is worked out changes (tools/backfill-accuracy.mjs recomputes saved readings)
-export const ACCURACY_VERSION = 1;
+export const ACCURACY_VERSION = 2;
 
 const NAME_AMOUNT = 'amount left in the name';
 const complete = (i) => i.quantity != null && (i.unit_price != null || i.total != null);
@@ -53,7 +54,12 @@ export function readingAccuracy({ items = [], outside = [], read = [] } = {}) {
   // (a lot priced as a whole has none: not a misreading)
   const itemised = new Set((items || []).filter(complete).map((i) => i.lot ?? ''));
   const blank = (items || []).filter((i) => !complete(i) && itemised.has(i.lot ?? '')).map((i) => ({ line: i.written || i.line, source: i.source }));
-  const empty = [...(outside || []).filter((x) => x.why && x.our_products?.length), ...blank];
+  // A line without numbers whose molecules all have a priced line is a copy of the list (the Technical
+  // Specifications, a delivery schedule), not a gap (PS 161358, 2026-12-02: five priced rows and their five copies
+  // read as 50%); a molecule priced nowhere still is (lib/toCheck.mjs counts the same way)
+  const pricedProducts = new Set(priced.flatMap((i) => i.our_products || []));
+  const copy = (x) => x.our_products.every((p) => pricedProducts.has(p));
+  const empty = [...(outside || []).filter((x) => x.why && x.our_products?.length && !copy(x)), ...blank];
   let lineShare = 1;
   if (priced.length) {
     const odd = priced.map((i) => ({ i, why: lineIssues(i) })).filter((x) => x.why.length);

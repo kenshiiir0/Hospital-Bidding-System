@@ -10,6 +10,7 @@ import { supabase } from '@/lib/supabase';
 import { watchTables } from '@/lib/live';
 import { clearSync, failSync, followSync, pressedSync, psRun, useSyncAlert } from '@/lib/syncAlerts';
 import { activePsData, loadActiveNames } from '@/lib/activeProducts';
+import { setAsideProducts } from '@/lib/toCheck.mjs';
 import { mergePsReading, psReadings, psSnapshot } from '@/lib/psData';
 import { registerList, reportUnread, useTenderNews } from '@/lib/newTenders';
 import { psRefOf } from '@/lib/opportunityWorkbook';
@@ -269,7 +270,8 @@ export function PsPortalProvider({ children }) {
   const ours = (row) => {
     const ref = psRefOf(row);
     // (not a tender bought as one lot: those are listed in Bid Match's General and, screened, in Screened Tenders)
-    return !data?.notices?.[ref]?.lot && Boolean(data?.notices?.[ref]?.matched?.length || data?.analysis?.[ref]?.result?.items?.length);
+    // (a table line of ours without its Qty or ABC makes the tender ours too: lib/toCheck.mjs)
+    return !data?.notices?.[ref]?.lot && Boolean(data?.notices?.[ref]?.matched?.length || data?.analysis?.[ref]?.result?.items?.length || setAsideProducts(data?.analysis?.[ref]?.result?.outside_table).length);
   };
   // Today's Philippine date, read in the browser after mount and every minute (rolls over at midnight; reading
   // the clock while rendering would differ between the server and the browser), as on the PhilGEPS page

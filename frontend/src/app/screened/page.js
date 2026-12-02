@@ -13,7 +13,7 @@ import ScreenButton from '@/components/ScreenButton';
 import WorkingDots from '@/components/WorkingDots';
 import PageHeader, { KpiRow, blueAction, greenAction, pesoTotal, pesoValue } from '@/components/PageHeader';
 import { downloadScreenedDocuments, exportScreened, loadScreenedDetails, removeScreened, useScreened, useScreenedAccuracy } from '@/lib/screened';
-import { ReadingAlertTag } from '@/components/ReadingAlert';
+import { ReadingAlertTag, ToCheckTag } from '@/components/ReadingAlert';
 import { formatDate, formatDateTime, formatInstant, instantDay } from '@/lib/format';
 import { displayName } from '@/lib/username';
 import SourceTag, { SOURCES } from '@/components/SourceTag';
@@ -149,7 +149,8 @@ export default function ScreenedPage() {
         <>
           <span className="font-mono text-xs">{r.ref}</span>
           <span className="block">
-            <ReadingAlertTag {...accuracyOf(r.source, r.ref)} />
+            <ReadingAlertTag accuracy={accuracyOf(r.source, r.ref).accuracy} reading={accuracyOf(r.source, r.ref).reading} />
+            <ToCheckTag toCheck={accuracyOf(r.source, r.ref).toCheck} reading={accuracyOf(r.source, r.ref).reading} />
           </span>
         </>
       ),

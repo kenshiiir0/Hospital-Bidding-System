@@ -6,6 +6,7 @@ import { supabase } from '@/lib/supabase';
 import { downloadOpportunityWorkbook, moleculeRows, moleculeText, philgepsTender, PS_SR_NO, psRefOf, psTender } from '@/lib/opportunityWorkbook';
 import { activePsData, loadActiveNames } from '@/lib/activeProducts';
 import { psReadings, psSnapshot } from '@/lib/psData';
+import { tenderGaps } from '@/lib/toCheck.mjs';
 
 // Screened Tenders (Supabase screened_tenders, shared by the team): tenders picked with "Add to Screened" in
 // View details. The Screened Tenders page lists them and exports them to Excel.
@@ -58,7 +59,8 @@ export function useScreened() {
 }
 
 // How well each screened tender's documents were read, for the "Check reading" alert (lib/readingAccuracy.mjs):
-// { 'ps 123': { accuracy, reading } }, reading = scanned files still being read. Only the small fields are loaded.
+// { 'ps 123': { accuracy, reading, toCheck } }, reading = scanned files still being read; toCheck = its molecules
+// of ours with no complete line (lib/toCheck.mjs, the "to check" label). Only the fields needed are loaded.
 export function useScreenedAccuracy(list) {
   const [byKey, setByKey] = useState({});
   const ps = (list || []).filter((r) => r.source === 'ps').map((r) => String(r.ref));
@@ -68,16 +70,28 @@ export function useScreenedAccuracy(list) {
     if (!key || key === '|') return;
     let live = true;
     (async () => {
-      const [{ data: a }, { data: b }] = await Promise.all([
-        ps.length ? supabase.from('ps_tender_analysis').select('ref, accuracy:result->accuracy, documents_read').in('ref', ps) : { data: [] },
+      const [{ data: a }, { data: b }, snapshot] = await Promise.all([
+        ps.length ? supabase.from('ps_tender_analysis').select('ref, status, accuracy:result->accuracy, documents_read, items:result->items, outside:result->outside_table').in('ref', ps) : { data: [] },
         philgeps.length
-          ? supabase.from('philgeps_opportunities').select('ref_no, accuracy:details->documents_accuracy, documents_read:details->documents_read').in('ref_no', philgeps)
+          ? supabase
+              .from('philgeps_opportunities')
+              .select('ref_no, matched_molecules, accuracy:details->documents_accuracy, documents_read:details->documents_read, read_key:details->documents_read_key, items:details->documents_items, outside:details->documents_outside_table, notice_items:details->matched_items')
+              .in('ref_no', philgeps)
           : { data: [] },
+        // (the notices name the molecules a PS-PhilGEPS tender asks for; a closed tender is no longer among them)
+        ps.length ? psSnapshot().catch(() => null) : null,
       ]);
       if (!live) return;
       const out = {};
-      for (const r of a || []) out[screenedKey('ps', r.ref)] = { accuracy: r.accuracy, reading: stillReading(r.documents_read) };
-      for (const r of b || []) out[screenedKey('philgeps', r.ref_no)] = { accuracy: r.accuracy, reading: stillReading(r.documents_read) };
+      for (const r of a || []) {
+        const notice = snapshot?.notices?.[r.ref];
+        const toCheck = r.status === 'done' ? tenderGaps({ items: r.items, outside: r.outside, matched: notice?.matched, noticeItems: notice?.matched_items }).toCheck : null;
+        out[screenedKey('ps', r.ref)] = { accuracy: r.accuracy, reading: stillReading(r.documents_read), toCheck };
+      }
+      for (const r of b || []) {
+        const toCheck = r.read_key ? tenderGaps({ items: r.items, outside: r.outside, matched: r.matched_molecules, noticeItems: r.notice_items }).toCheck : null;
+        out[screenedKey('philgeps', r.ref_no)] = { accuracy: r.accuracy, reading: stillReading(r.documents_read), toCheck };
+      }
       setByKey(out);
     })().catch(() => {});
     return () => {
