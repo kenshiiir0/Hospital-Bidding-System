@@ -5,6 +5,7 @@ import {
   CustomSelect,
   LotPill,
   NewPill,
+  NewFilesPill,
   PublishedTag,
   DateRangeDropdown,
   MultiSelectDropdown,
@@ -31,7 +32,12 @@ import { philgepsTender, psRefOf, psTender } from "@/lib/opportunityWorkbook";
 import { psType } from "@/lib/tenderType";
 import { hospitalMatcher } from "@/lib/agencyKey";
 import { setNavCount } from "@/lib/navCounts";
-import { reportUnread, useSeenOnOpen, useTenderNews } from "@/lib/newTenders";
+import {
+  registerFiles,
+  reportUnread,
+  useSeenOnOpen,
+  useTenderNews,
+} from "@/lib/newTenders";
 import AutoFetchBar from "@/components/AutoFetchBar";
 import NumberCircle from "@/components/NumberCircle";
 import Pagination, { PAGE_SIZES } from "@/components/Pagination";
@@ -315,6 +321,7 @@ function BidMatch() {
   const [productFilter, setProductFilter] = useState("");
   // Documents filter: 'all' | 'files' (downloaded) | 'pickup' (pick-up only) | 'none' (no documents yet)
   const [docFilter, setDocFilter] = useState("all");
+  const [updateFilter, setUpdateFilter] = useState("all");
   // Tender type filter: '' = all, else a code from lib/tenderType.js (ITB, RFQ, RFP, Negotiated)
   const [typeFilter, setTypeFilter] = useState("");
   // Portal filter: '' = both, 'philgeps' or 'ps'
@@ -880,6 +887,29 @@ function BidMatch() {
       ? psOurs.filter((row) => news.isNewPs(psKey(row))).map(psKey)
       : [],
   );
+  // New documents (lib/newTenders.js registerFiles): how many documents each tender has, remembered per browser.
+  // Only fully loaded tenders count (not General's light PhilGEPS rows, not PS-PhilGEPS before its notices load)
+  const fileCounts = {};
+  if (!loading)
+    for (const bid of bids)
+      fileCounts[`philgeps:${bid.id}`] = bid.details?.documents?.length || 0;
+  if (psData?.notices)
+    for (const row of psList?.rows || [])
+      fileCounts[psKey(row)] = psNotice(row)?.documents?.length || 0;
+  const fileCountsSignature = JSON.stringify(fileCounts);
+  useEffect(() => {
+    if (fileCountsSignature !== "{}")
+      registerFiles(JSON.parse(fileCountsSignature));
+  }, [fileCountsSignature]);
+  // Opening this page reads them: labelled for this visit, not the next
+  const filesSeenNow = useSeenOnOpen(
+    news.ready
+      ? Object.keys(fileCounts).map(news.newFilesKey).filter(Boolean)
+      : [],
+  );
+  const hasNewFiles = (key) =>
+    Boolean(news.newFilesKey(key)) || filesSeenNow.has(news.filesKey(key));
+
   // Who started the Sync that fetched the current PS-PhilGEPS list (the status row describes the last run)
   const psLastSyncBy =
     ps.sync?.finished_at &&
@@ -918,6 +948,8 @@ function BidMatch() {
     docGroup: docGroupOf(bid),
     files: filesOf(bid),
     isNew: ours && isNew(bid),
+    newFiles:
+      !bid.light && !(ours && isNew(bid)) && hasNewFiles(`philgeps:${bid.id}`),
     text: `${bid.ref_no || ""} ${bid.title || ""} ${bid.procuring_entity || ""}`,
   });
   const psOurKeys = new Set(psOurs.map(psKey));
@@ -939,6 +971,9 @@ function BidMatch() {
       docGroup: psNotice(row)?.documents?.length ? "files" : "none",
       files: (psNotice(row)?.documents || []).filter((doc) => doc.path).length,
       isNew: ours && (news.isNewPs(psKey(row)) || psSeenNow.has(psKey(row))),
+      newFiles:
+        !(ours && (news.isNewPs(psKey(row)) || psSeenNow.has(psKey(row)))) &&
+        hasNewFiles(psKey(row)),
       // Every column of the row, including the long title the list doesn't show
       text: row.cells.join(" "),
     };
@@ -1055,11 +1090,26 @@ function BidMatch() {
   // Counts for the documents filter follow the search, date, portal and type filters
   const docCounts = { all: searched.length, files: 0, pickup: 0, none: 0 };
   for (const t of searched) docCounts[t.docGroup]++;
-  const filtered = searched
-    .filter((t) => docFilter === "all" || t.docGroup === docFilter)
+  const byDocs = searched.filter(
+    (t) => docFilter === "all" || t.docGroup === docFilter,
+  );
+  // Updates: newly fetched tenders (NEW) and older tenders that got documents (New documents)
+  const updateCounts = {
+    all: byDocs.length,
+    new: byDocs.filter((t) => t.isNew).length,
+    files: byDocs.filter((t) => t.newFiles).length,
+  };
+  const filtered = byDocs
+    .filter(
+      (t) =>
+        updateFilter === "all" ||
+        (updateFilter === "new" ? t.isNew : t.newFiles),
+    )
     .sort((a, b) => {
       // New, unread tenders first, then the chosen order
-      const byNew = Number(b.isNew) - Number(a.isNew);
+      const byNew =
+        Number(b.isNew) - Number(a.isNew) ||
+        Number(b.newFiles) - Number(a.newFiles);
       const byDate =
         a.published.localeCompare(b.published) || a.ref.localeCompare(b.ref);
       const byClosing = (a.closing || "9999").localeCompare(
@@ -1381,6 +1431,36 @@ function BidMatch() {
                 }))}
               />
             </div>
+            <span
+              aria-hidden
+              className="hidden h-7 w-px bg-[#E2E8F0] sm:block"
+            />
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[11px] font-semibold uppercase tracking-wide text-black/46">
+                Updates
+              </span>
+              <SegmentedTabs
+                label="Updates"
+                value={updateFilter}
+                onChange={(key) => {
+                  setUpdateFilter(key);
+                  setPage(1);
+                }}
+                options={[
+                  { value: "all", label: "All", count: updateCounts.all },
+                  {
+                    value: "new",
+                    label: "New tenders",
+                    count: updateCounts.new,
+                  },
+                  {
+                    value: "files",
+                    label: "New documents",
+                    count: updateCounts.files,
+                  },
+                ]}
+              />
+            </div>
           </div>
 
           {/* Tier 2: search, then the dropdowns. Phones: an even two-column grid under a full-width search */}
@@ -1563,6 +1643,7 @@ function BidMatch() {
                         )}
                         {t.lot && <LotPill />}
                         {t.isNew && <NewPill />}
+                        {t.newFiles && <NewFilesPill />}
                       </div>
                       {/* Portal and type */}
                       <div className="flex flex-wrap gap-1">

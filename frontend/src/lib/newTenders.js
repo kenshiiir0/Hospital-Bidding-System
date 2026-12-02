@@ -10,12 +10,15 @@ import { setNavCount } from '@/lib/navCounts';
 //   (the first time a list is seen, everything in it is the starting point, not new);
 // - opening the page that lists a tender reads it (useSeenOnOpen): the NEW label stays for that visit,
 //   the sidebar's "N new" clears at once, and next time it is no longer new.
+// - new documents: the number of documents each tender has is remembered per browser (the first time a tender is
+//   seen, its count is the starting point); a tender with more documents than last time has new documents until
+//   the page listing it is opened again (the same as NEW), read under "files:<key>:<count>".
 // The unread counts go to the sidebar badges as navCounts "new:<href>".
 const KEY = 'tenderNews';
 const EVENT = 'tendernews:change';
 const READ_KEEP_DAYS = 90;
 
-const empty = () => ({ cutoff: {}, known: {}, firstSeen: {}, read: {} });
+const empty = () => ({ cutoff: {}, known: {}, firstSeen: {}, read: {}, files: {}, filesNew: {} });
 
 function load() {
   try {
@@ -30,6 +33,8 @@ function save(state) {
   // Forget reads older than READ_KEEP_DAYS so the store doesn't grow forever
   const oldest = Date.now() - READ_KEEP_DAYS * 86400000;
   state.read = Object.fromEntries(Object.entries(state.read).filter(([, at]) => at >= oldest));
+  // New documents as [count, when found]; forgotten with the reads, so an old one never comes back unread
+  state.filesNew = Object.fromEntries(Object.entries(state.filesNew || {}).filter(([, v]) => Array.isArray(v) && v[1] >= oldest));
   try {
     localStorage.setItem(KEY, JSON.stringify(state));
   } catch {
@@ -66,6 +71,20 @@ export function registerList(list, keys) {
   for (const k of added) state.firstSeen[k] = now;
   state.known[list] = [...known, ...added];
   save(state);
+}
+
+/** Record how many documents each tender has ({ key: count }); more than last time = new documents. */
+export function registerFiles(counts) {
+  const state = load();
+  let changed = false;
+  for (const [key, n] of Object.entries(counts)) {
+    const before = state.files[key];
+    if (before === n) continue;
+    if (before !== undefined && n > before) state.filesNew[key] = [n, Date.now()];
+    state.files[key] = n;
+    changed = true;
+  }
+  if (changed) save(state);
 }
 
 /** Mark tenders as read (keys like "philgeps:12", "ps:109036"). */
@@ -113,6 +132,12 @@ export function useTenderNews() {
     isNewPhilgeps: (bid) =>
       Boolean(state?.cutoff.philgeps) && !state.read[`philgeps:${bid.id}`] && instant(bid.created_at) >= state.cutoff.philgeps,
     isNewPs: (key) => Boolean(state?.firstSeen[key]) && !state.read[key],
+    // The read key for a tender's new documents ("files:ps:123:5"), or null when none are unread
+    newFilesKey: (key) => {
+      const n = state?.filesNew[key]?.[0];
+      return n && !state.read[`files:${key}:${n}`] ? `files:${key}:${n}` : null;
+    },
+    filesKey: (key) => (state?.filesNew[key] ? `files:${key}:${state.filesNew[key][0]}` : null),
   };
 }
 

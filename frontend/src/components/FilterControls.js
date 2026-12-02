@@ -974,6 +974,15 @@ export function LotPill() {
 }
 
 /** "NEW" on a tender fetched since it was last read (lib/newTenders.js). */
+/** A tender that got documents since the page was last opened. */
+export function NewFilesPill() {
+  return (
+    <span className="inline-flex items-center rounded-md bg-[#61A644]/14 px-1.5 py-0.5 text-[10px] font-semibold uppercase leading-none tracking-wide text-[#3F6F2C]" title="Documents added since you last opened this page">
+      New documents
+    </span>
+  );
+}
+
 export function NewPill() {
   return (
     <span className="inline-flex items-center rounded-md bg-[#1EA0DA]/12 px-1.5 py-0.5 text-[10px] font-semibold uppercase leading-none tracking-wide text-[#12769F]" title="Fetched since you last opened this page">
