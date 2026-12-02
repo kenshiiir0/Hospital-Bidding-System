@@ -9,7 +9,7 @@ import { fullyRead } from '../frontend/src/lib/documentKeep.mjs';
 import { needsDocuments, supplementNos } from '../frontend/src/lib/philgepsSync.mjs';
 import { PACKAGE_ROW, isPackageTender } from '../frontend/src/lib/packageTender.js';
 import { readByColumns, rowsAcross } from '../frontend/src/lib/ocr.mjs';
-import { ocrPending, strayTotal, carryHeader, dropRepeatedRows, expandVariants, isVariantParent, parseItemLine, parseItemRow, isTableRow, keepBestReading, lotSchedule, columnRows, manyLots, lotHeading, wholeLot, completeLots, lotRowKey, inLotList, hasLineItems, itemisedLots, isReferenceListPage, readBidDataSheet, rowAhead, withBothAmounts, withPageMeaning, withoutTextAfterTotal, withWrappedDescription, withScanSplits, readDocuments } from '../frontend/src/lib/psDocs.mjs';
+import { ocrPending, strayTotal, carryHeader, dropRepeatedRows, expandVariants, isVariantParent, parseItemLine, parseItemRow, isTableRow, keepBestReading, lotSchedule, columnRows, manyLots, lotHeading, wholeLot, completeLots, lotRowKey, inLotList, hasLineItems, itemisedLots, isReferenceListPage, readBidDataSheet, rowAhead, withBothAmounts, withPageMeaning, withoutTextAfterTotal, withWrappedDescription, withScanSplits, withTextAbove, withScannedGram, rowText, readDocuments } from '../frontend/src/lib/psDocs.mjs';
 
 const pick = ({ item_no, quantity, unit, unit_price, total, computed, description }) => ({ item_no, quantity, unit, unit_price, total, computed, description });
 const expect = (got, want, label) => {
@@ -818,4 +818,31 @@ assert.equal(withoutTextAfterTotal('3 Brand: Generic'), '3 Brand: Generic', 'a b
   // Numbers that don't multiply out stay as written
   for (const line of ['5 Folic Acid 5 mg Tablet 1.500 2.00 9,000.00', '8 Amikacin 2 mL Vial 300 35.00 12 500.00']) assert.equal(withScanSplits(line), line, `left as written: ${line}`);
 }
-console.log(`Item line check passed (${LINES.length + ROWS.length + 72 + ONE.length + 3 + 7 + 5 + 2 + 4 + 10 + 5 + 3 + 58 + 17 + 13 + 6 + 4 + 1 + 4 + 3 + 1 + 4 + 4 + 18 + 5 + 5 + 7 + 5 + 4 + 4 + 7 + 2 + 5 + 4 + 2 + 9 + 7} rows).`);
+// System check-up, 2026-12-02 (Screened tenders): a scan's "1g" read as "Ig", a quantity with dots and a total split by a
+// space on one row, a row's name or strength on the lines above its numbers (cells centred vertically), and a row
+// holding its own price and total never taking the next row's numbers
+{
+  const line = withScanSplits(withScannedGram('255 Vancomycin Ig Vial 3.800 117.00 444 600.00'));
+  expect(parseItemRow([line], 0), { quantity: 3800, unit_price: 117, total: 444600 }, 'PS 151988 Vancomycin');
+  assert.ok(/Vancomycin 1 g Vial/.test(line), `"Ig" is 1 g: ${line}`);
+  assert.equal(withScannedGram('Human Normal Immunoglobulin IgG 5 g Vial'), 'Human Normal Immunoglobulin IgG 5 g Vial', 'IgG stays');
+  const P121953 = ['Line Item . Co . i Delivery', 'item Code item Description Unit Quanuy Unit Cost Total Cost Schedule', 'BUPIVACAINE (AS', 'PH HYDROCHLORIDE}', '1 263 INJECTION 0.5%, 10ML VIAL / AMP 182 449.00 81,718.00', '(LOCAL INFILTRATION)', 'PH BUPIVACAINE 0.5%', '2 943 (ISOBARIC) 5SML AMPULE AMP 2100 605.00 1,270,500.00', '(SPINAL)', 'PH ATROPINE SULFATE', '120 342 1MG/MLIML(IM,IV.5C) AMP 1630 21.38 34,849.40', '', 'PH ROCURONIUM BROMIDE', '13 364 10MG/ML 5ML VIAL / AMP 2800 269.00 753,200.00'];
+  const above = withTextAbove(P121953);
+  assert.equal(above.length, P121953.length, 'lines kept one for one');
+  assert.ok(above[4].startsWith('1 263 BUPIVACAINE (AS PH HYDROCHLORIDE} INJECTION 0.5%'), `row 1 gets its name: ${above[4]}`);
+  assert.ok(above[7].startsWith('2 943 PH BUPIVACAINE 0.5% (ISOBARIC)'), `row 2 gets its name: ${above[7]}`);
+  assert.ok(/^13 364 PH ROCURONIUM BROMIDE 10MG\/ML/.test(above[13]), `row 13 gets its name: ${above[13]}`);
+  assert.equal(above[6], '', 'a line joined to the row below is read once');
+  expect(parseItemRow(above, 7), { quantity: 2100, unit_price: 605, total: 1270500 }, 'PS 121953 Bupivacaine row 2');
+  const P153290 = ['NO. (GENERIC NAME) (DOSAGE & STRENGHT) YEAR', '. . 0.5%. 4 mL Solution for [njecti', '', '1 Bupivacaine ye reer 250 108.45 27,112.50', '', '{Heavy)', '. . 0.5%. 10 ml. Solution for Injecti', '', '2 Bupivacaine Jo SRO TOT THIEEHON 300 237.88 71,364.00', '', '{Isobaric)'];
+  const strength = withTextAbove(P153290);
+  assert.ok(strength[8].includes('0.5%. 10 ml. Solution for Injecti 300 237.88 71,364.00'), `row 2 gets its strength: ${strength[8]}`);
+  assert.ok(strength[3].includes('0.5%. 4 mL Solution for [njecti 250 108.45'), `row 1 gets its strength: ${strength[3]}`);
+  // A complete row never takes the lines above; nor does a row whose lines above follow on from the row above
+  const whole = ['1 Paracetamol 500 mg Tablet 100 1.00 100.00', 'film coated', '2 Cetirizine 10 mg Tablet 50 2.00 100.00'];
+  assert.deepEqual(withTextAbove(whole), whole, 'complete rows stay as they are');
+  const P11 = ['A ) Bupivacaine 0.5%, 10 mL Solution for, 237.88 Injection (Isobaric) 71,364.00', 'Diazepam ° mg/mL, 2 mL Solution 600 234.89 for injection 140,934.00', 'Fentanyl 50 meg/ml, 2 mL 60,000 32.44 Solution for Injection 1,946,400.00'];
+  assert.equal(rowText(P11, 0), P11[0], 'a row with its own price and total does not take the next rows');
+  assert.notEqual(parseItemRow(P11, 0).quantity, 60000, 'PS 153290: never the quantity of the Fentanyl row');
+}
+console.log(`Item line check passed (${LINES.length + ROWS.length + 72 + ONE.length + 3 + 7 + 5 + 2 + 4 + 10 + 5 + 3 + 58 + 17 + 13 + 6 + 4 + 1 + 4 + 3 + 1 + 4 + 4 + 18 + 5 + 5 + 7 + 5 + 4 + 4 + 7 + 2 + 5 + 4 + 2 + 9 + 7 + 14} rows).`);
