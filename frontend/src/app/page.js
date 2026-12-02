@@ -321,7 +321,6 @@ function BidMatch() {
   const [productFilter, setProductFilter] = useState("");
   // Documents filter: 'all' | 'files' (downloaded) | 'pickup' (pick-up only) | 'none' (no documents yet)
   const [docFilter, setDocFilter] = useState("all");
-  const [updateFilter, setUpdateFilter] = useState("all");
   // Tender type filter: '' = all, else a code from lib/tenderType.js (ITB, RFQ, RFP, Negotiated)
   const [typeFilter, setTypeFilter] = useState("");
   // Portal filter: '' = both, 'philgeps' or 'ps'
@@ -1093,19 +1092,8 @@ function BidMatch() {
   const byDocs = searched.filter(
     (t) => docFilter === "all" || t.docGroup === docFilter,
   );
-  // Updates: newly fetched tenders (NEW) and older tenders that got documents (New documents)
-  const updateCounts = {
-    all: byDocs.length,
-    new: byDocs.filter((t) => t.isNew).length,
-    files: byDocs.filter((t) => t.newFiles).length,
-  };
-  const filtered = byDocs
-    .filter(
-      (t) =>
-        updateFilter === "all" ||
-        (updateFilter === "new" ? t.isNew : t.newFiles),
-    )
-    .sort((a, b) => {
+  // (NEW and New documents are labels on the tender itself, never a filter: user 2026-12-02)
+  const filtered = [...byDocs].sort((a, b) => {
       // New, unread tenders first, then the chosen order
       const byNew =
         Number(b.isNew) - Number(a.isNew) ||
@@ -1429,36 +1417,6 @@ function BidMatch() {
                   label,
                   count: docCounts[key],
                 }))}
-              />
-            </div>
-            <span
-              aria-hidden
-              className="hidden h-7 w-px bg-[#E2E8F0] sm:block"
-            />
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[11px] font-semibold uppercase tracking-wide text-black/46">
-                Updates
-              </span>
-              <SegmentedTabs
-                label="Updates"
-                value={updateFilter}
-                onChange={(key) => {
-                  setUpdateFilter(key);
-                  setPage(1);
-                }}
-                options={[
-                  { value: "all", label: "All", count: updateCounts.all },
-                  {
-                    value: "new",
-                    label: "New tenders",
-                    count: updateCounts.new,
-                  },
-                  {
-                    value: "files",
-                    label: "New documents",
-                    count: updateCounts.files,
-                  },
-                ]}
               />
             </div>
           </div>
