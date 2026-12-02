@@ -838,6 +838,9 @@ assert.equal(withoutTextAfterTotal('3 Brand: Generic'), '3 Brand: Generic', 'a b
   const strength = withTextAbove(P153290);
   assert.ok(strength[8].includes('0.5%. 10 ml. Solution for Injecti 300 237.88 71,364.00'), `row 2 gets its strength: ${strength[8]}`);
   assert.ok(strength[3].includes('0.5%. 4 mL Solution for [njecti 250 108.45'), `row 1 gets its strength: ${strength[3]}`);
+  const SEV = withTextAbove(['oT one Powder Inhaler (DPI) TT 17,185.00', 'Sevelamer', '226 Carbonate 800 mg Tablet 6,000 56.24 337,440.00']);
+  assert.equal(SEV[2], '226 Sevelamer Carbonate 800 mg Tablet 6,000 56.24 337,440.00', 'PS 151988 page 18: a salt is not the name, the name is above');
+  expect(parseItemRow(SEV, 2), { quantity: 6000, unit_price: 56.24, total: 337440 }, 'PS 151988 Sevelamer');
   // A complete row never takes the lines above; nor does a row whose lines above follow on from the row above
   const whole = ['1 Paracetamol 500 mg Tablet 100 1.00 100.00', 'film coated', '2 Cetirizine 10 mg Tablet 50 2.00 100.00'];
   assert.deepEqual(withTextAbove(whole), whole, 'complete rows stay as they are');
@@ -845,4 +848,4 @@ assert.equal(withoutTextAfterTotal('3 Brand: Generic'), '3 Brand: Generic', 'a b
   assert.equal(rowText(P11, 0), P11[0], 'a row with its own price and total does not take the next rows');
   assert.equal(parseItemRow(P11, 0).quantity, undefined, 'PS 153290: never the quantity of a row below (Diazepam 600, Fentanyl 60,000)');
 }
-console.log(`Item line check passed (${LINES.length + ROWS.length + 72 + ONE.length + 3 + 7 + 5 + 2 + 4 + 10 + 5 + 3 + 58 + 17 + 13 + 6 + 4 + 1 + 4 + 3 + 1 + 4 + 4 + 18 + 5 + 5 + 7 + 5 + 4 + 4 + 7 + 2 + 5 + 4 + 2 + 9 + 7 + 14} rows).`);
+console.log(`Item line check passed (${LINES.length + ROWS.length + 72 + ONE.length + 3 + 7 + 5 + 2 + 4 + 10 + 5 + 3 + 58 + 17 + 13 + 6 + 4 + 1 + 4 + 3 + 1 + 4 + 4 + 18 + 5 + 5 + 7 + 5 + 4 + 4 + 7 + 2 + 5 + 4 + 2 + 9 + 7 + 16} rows).`);
