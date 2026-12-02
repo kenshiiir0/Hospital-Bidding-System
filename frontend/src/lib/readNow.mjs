@@ -108,7 +108,8 @@ export async function readTendersNow(refs, { maxMs = 240000, withText = false } 
         // Lines naming our products that are no table row (specification text, a list): shown, never counted
         mentions: (outcome.result?.outside_table || []).filter((o) => !o.why).slice(0, 12).map((o) => ({ products: o.our_products, written: String(o.line).slice(0, 120), source: o.source })),
       });
-      // For checking a reading by hand: the files' lines around every mention of our products (withText)
+      // For checking a reading by hand: the files' lines around every mention of our products (withText), or
+      // every line of every page (withText 'full': a scan whose quantity column was read elsewhere on the page)
       if (withText) {
         const names = [...new Set((outcome.result?.outside_table || []).flatMap((o) => o.our_products || []).concat((outcome.result?.items || []).flatMap((i) => i.our_products || [])))];
         const first = (name) => new RegExp(name.split(/\s+/)[0].slice(0, 6), 'i');
@@ -116,11 +117,11 @@ export async function readTendersNow(refs, { maxMs = 240000, withText = false } 
         for (const doc of documents) {
           const { pages } = await documentPages(supabase, BUCKET, doc).catch(() => ({ pages: [] }));
           pages.forEach((page, p) => {
-            const keep = new Set();
+            const keep = new Set(withText === 'full' ? page.lines.keys() : []);
             page.lines.forEach((l, n) => {
               if (names.some((name) => first(name).test(l))) for (let k = Math.max(0, n - 8); k <= Math.min(page.lines.length - 1, n + 8); k++) keep.add(k);
             });
-            if (keep.size && entry.text.length < 12) entry.text.push({ file: doc.name, page: p + 1, lines: [...keep].sort((a, b) => a - b).map((k) => `${k}: ${page.lines[k]}`).slice(0, 120) });
+            if (keep.size && entry.text.length < 12) entry.text.push({ file: doc.name, page: p + 1, lines: [...keep].sort((a, b) => a - b).map((k) => `${k}: ${page.lines[k]}`).slice(0, withText === 'full' ? 400 : 120) });
           });
         }
       }
