@@ -11,6 +11,7 @@ import { abcOf, asWritten, moleculeText, psRefOf, psTender } from '@/lib/opportu
 import { bidDateText, deliveryText } from '@/lib/bidDates';
 import { formatInstant } from '@/lib/format';
 import LotGroups from '@/components/LotGroups';
+import SetAsideLines from '@/components/SetAsideLines';
 
 // View details for one PS-PhilGEPS Bid Match tender, opened from Bid Match and from Screened Tenders:
 // bidding dates, when it was fetched, our products, what was read in its documents and the files, with
@@ -206,6 +207,7 @@ function FromDocuments({ reading, tenderRef, documents, noticeItems, lot, lotTyp
           />}</LotGroups>
         )}
         {items.length > 0 && <ComputedNote items={items} abcOf={abcOf} />}
+        {reading?.status === 'done' && <SetAsideLines outside={reading.result.outside_table} documents={documents} bucket="ps-documents" tenderRef={tenderRef} source="ps" />}
       </PanelSection>
     </>
   );

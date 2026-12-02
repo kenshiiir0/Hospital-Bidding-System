@@ -12,6 +12,7 @@ import ScreenButton from '@/components/ScreenButton';
 import { abcOf, asWritten, moleculeText, philgepsTender, splitContact } from '@/lib/opportunityWorkbook';
 import PsDetailsPanel, { AbcAmount, ChecklistList, ComputedNote, KeyValueList, PanelSection, ProductPills, ReadingNote } from '@/components/PsDetailsPanel';
 import LotGroups from '@/components/LotGroups';
+import SetAsideLines from '@/components/SetAsideLines';
 
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -242,6 +243,7 @@ export default function TenderDetails({ bid, onClose }) {
           />}</LotGroups>
         )}
         {items?.length > 0 && <ComputedNote items={items} abcOf={abcOf} />}
+        <SetAsideLines outside={d.documents_outside_table} documents={documents} bucket="philgeps-documents" tenderRef={bid.ref_no} />
       </PanelSection>
 
       {/* Full notice text, collapsed unless there are no requested items to show */}
