@@ -2,8 +2,6 @@ import { hasCronSecret } from '@/lib/auth';
 import { serverDb } from '@/lib/db/index.mjs';
 import { suspiciousTenders } from '@/lib/suspicious.mjs';
 
-export const dynamic = 'force-dynamic';
-
 // Suspicious tenders (lib/suspicious.mjs): GET with "Authorization: Bearer <CRON_SECRET>". Read-only: open tenders of
 // ours, both portals, Screened first, with no files, no clear reading or incomplete lines.
 export async function GET(request) {
