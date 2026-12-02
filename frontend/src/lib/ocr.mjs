@@ -10,12 +10,28 @@ import path from 'node:path';
 // ships with the app (@tesseract.js-data/eng); it is only downloaded when that copy can't be found.
 // psDocs.mjs readDocuments calls ocrPdfPages for the pages that have too little text.
 
+// ocr-5: a table read column by column (every name, then every strength, every quantity ...) is put back into its
+//        rows by where each line stands on the page (rowsAcross).
 // ocr-4: an item table's Quantity column read on its own and paired with the rows (quantityColumn).
 // ocr-3: pages straightened and table rules taken out before reading (rows of an item table came out mixed).
 // ocr-2: pages without one big scanned picture (vector-outline text, small scans) are drawn and read
-export const OCR_VERSION = 'ocr-4';
-// An older version's page still as good as this one's: ocr-3 read the same, apart from the Quantity column
-export const OCR_STILL_GOOD = { 'ocr-3': (text) => !/quantity/i.test(text) };
+export const OCR_VERSION = 'ocr-5';
+// A page's text that lists a table column by column: a run of lines that are each one amount or one whole number and
+// nothing else (a page read across never has that many in a row). Only such pages are read again by ocr-5.
+const CELL_ALONE = /^\W{0,2}(?:[\d,]*\d[.,]\d{2}|\d{1,3}(?:,\d{3})+|\d{1,6})\W{0,2}$/;
+const CELLS_IN_A_ROW = 8;
+export function readByColumns(text) {
+  let run = 0;
+  for (const line of String(text || '').split('\n')) {
+    if (!line.trim()) continue;
+    run = CELL_ALONE.test(line.trim()) ? run + 1 : 0;
+    if (run >= CELLS_IN_A_ROW) return true;
+  }
+  return false;
+}
+// An older version's page still as good as this one's: ocr-3 read the same apart from the Quantity column, and ocr-4
+// apart from the pages read column by column
+export const OCR_STILL_GOOD = { 'ocr-3': (text) => !/quantity/i.test(text) && !readByColumns(text), 'ocr-4': (text) => !readByColumns(text) };
 const LANG_DIR = '4.0.0_best_int';
 const MIN_IMAGE_SIDE = 1000; // smaller pictures are logos or stamps, not a scanned page
 const INK_THRESHOLD = 150; // lighter grey is paper, or text showing through from the back of the sheet
@@ -322,6 +338,104 @@ async function quantityColumn(worker, pgm, blocks) {
   return { start: best.start, values };
 }
 
+/** A table read column by column. With its rules taken out, a table whose columns stand far apart is seen by tesseract
+ * as separate blocks of text, one per column (or per run of cells), and the page's text then lists every name, then
+ * every strength, every quantity, every unit cost and every total: no row is left to read ("Cefepime" ... "1g Vial"
+ * ... "2,100" ... "62.48" ... "131,208.00", 64 blocks, PS 151988 page 12, Lung Center; user 2026-12-02 "We might miss
+ * important and valuable offers"). Each line's place on the page is known, so the rows are put back:
+ * 1. lines standing side by side (sharing SIDE_BY_SIDE of the shorter one's height, in different columns) are one
+ *    row, read left to right;
+ * 2. a row holds a cell of the table's last column (its Total); a line without one, just above or below such a row,
+ *    is a cell of that row going on over lines ("Atorvastatin" / "40 mg Tablet 80,000 7.00 560,000.00" / "Calcium")
+ *    and joins it, each column's lines top to bottom: "Atorvastatin Calcium 40 mg Tablet 80,000 7.00 560,000.00";
+ * 3. the rows top to bottom, a blank line where the page leaves a gap.
+ * Returns the page's text in rows, or null when the page was not read by columns (fewer than SPLIT_ROWS rows put
+ * together from different blocks with a number cell among them): such a page keeps tesseract's own text, unchanged,
+ * so a page read well and a page of two columns of plain text are never touched. */
+const SIDE_BY_SIDE = 0.3;
+const SPLIT_ROWS = 5;
+const ROWS_BACK = 6; // how many rows up a line may still belong to (cells of several lines overlap their neighbours)
+const CELL_REACH = 2.2; // a cell's further line is at most this many line heights from its row
+const CELL_REACH_OUTSIDE = 1.4; // ... above the table's first row or below its last (a title or a form is not a cell)
+export function rowsAcross(blocks) {
+  const lines = [];
+  (blocks || []).forEach((b, block) => {
+    for (const p of b.paragraphs || []) {
+      for (const l of p.lines || []) {
+        const text = String(l.text || '').replace(/\s+/g, ' ').trim();
+        if (text && l.bbox && l.bbox.y1 > l.bbox.y0) lines.push({ text, block, x0: l.bbox.x0, x1: l.bbox.x1, y0: l.bbox.y0, y1: l.bbox.y1 });
+      }
+    }
+  });
+  if (lines.length < SPLIT_ROWS * 2) return null;
+  const middle = (l) => (l.y0 + l.y1) / 2;
+  lines.sort((a, b) => middle(a) - middle(b) || a.x0 - b.x0);
+  const sameColumn = (a, b) => Math.min(a.x1, b.x1) > Math.max(a.x0, b.x0);
+  let rows = [];
+  for (const line of lines) {
+    let home = null;
+    for (let k = rows.length - 1; k >= 0 && k >= rows.length - ROWS_BACK && !home; k--) {
+      // (the row's first line gives its place: a row never grows down its cells' further lines)
+      const first = rows[k].lines[0];
+      const shared = Math.min(first.y1, line.y1) - Math.max(first.y0, line.y0);
+      if (shared < SIDE_BY_SIDE * Math.min(first.y1 - first.y0, line.y1 - line.y0)) continue;
+      // Two lines of one column are never one row
+      if (rows[k].lines.some((o) => sameColumn(o, line))) continue;
+      home = rows[k];
+    }
+    if (home) home.lines.push(line);
+    else rows.push({ lines: [line] });
+  }
+  const split = rows.filter((r) => new Set(r.lines.map((l) => l.block)).size >= 2 && r.lines.some((l) => CELL_ALONE.test(l.text)));
+  if (split.length < SPLIT_ROWS) return null;
+  const sorted = (values) => [...values].sort((a, b) => a - b);
+  const median = (values) => sorted(values)[values.length >> 1];
+  const height = median(lines.map((l) => l.y1 - l.y0));
+  // The table's last column: where the rows put together end (their rightmost cells start about there)
+  const lastStart = median(split.map((r) => Math.max(...r.lines.map((l) => l.x0)))) - 3 * height;
+  for (const row of rows) {
+    row.at = middle(row.lines[0]);
+    row.whole = row.lines.some((l) => l.x0 >= lastStart);
+  }
+  const whole = rows.filter((r) => r.whole);
+  for (const row of rows) {
+    if (row.whole) continue;
+    const above = whole.findLast((r) => r.at <= row.at);
+    const below = whole.find((r) => r.at > row.at);
+    const up = above ? row.at - above.at : Infinity;
+    const down = below ? below.at - row.at : Infinity;
+    // The nearer row; when it stands as near to both, the one above (a cell's text goes on downwards)
+    const to = up <= down + height * 0.25 ? above : below;
+    const reach = (above && below ? CELL_REACH : CELL_REACH_OUTSIDE) * height;
+    if (!to || Math.min(up, down) > reach) continue;
+    // Not a row of its own that lost its Total: two number cells of one column are two rows
+    const number = (l) => CELL_ALONE.test(l.text);
+    if (row.lines.some((l) => number(l) && to.lines.some((o) => number(o) && sameColumn(o, l)))) continue;
+    to.lines.push(...row.lines);
+    row.lines = [];
+  }
+  rows = rows.filter((r) => r.lines.length);
+  // A row's cells left to right, the lines of one cell top to bottom
+  const acrossRow = (row) => {
+    const cells = [];
+    for (const line of [...row.lines].sort((a, b) => a.x0 - b.x0)) {
+      const cell = cells.find((c) => c.some((o) => sameColumn(o, line)));
+      if (cell) cell.push(line);
+      else cells.push([line]);
+    }
+    return cells.map((c) => c.sort((a, b) => middle(a) - middle(b)).map((l) => l.text).join(' ')).join(' ');
+  };
+  const out = [];
+  let bottom = null;
+  for (const row of rows) {
+    const top = Math.min(...row.lines.map((l) => l.y0));
+    if (bottom != null && top - bottom > height * 1.2) out.push('');
+    out.push(acrossRow(row));
+    bottom = Math.max(bottom ?? 0, ...row.lines.map((l) => l.y1));
+  }
+  return out.join('\n');
+}
+
 /** A page fed into the scanner upside down reads as letters with no words ("ADVINEVHA NHY AO SIT TddNS ANIDIAHN" for
  * "MEDICINE SUPPLIES OF RHU PHARMACY", PS 163223: four pages, no row found; user 2026-11-26). A page tesseract is
  * unsure of (its confidence under UNSURE) is read again turned round, and the surer reading kept. Returns { pgm, data }:
@@ -355,7 +469,8 @@ export async function ocrPdfPages(pdf, pageNumbers, { until = Infinity, onPage }
       if (image) {
         worker ||= await startWorker();
         const { pgm, data } = await readUpright(worker, toPgm(image));
-        text = data.text || '';
+        // (a table read column by column is put back into its rows: rowsAcross)
+        text = rowsAcross(data.blocks) ?? (data.text || '');
         if (/quantity/i.test(text)) {
           const column = await quantityColumn(worker, pgm, data.blocks || []).catch(() => null);
           if (column) text += `\n${QUANTITY_COLUMN_MARK} ${column.start} ${column.values.join(' ')}`;
@@ -397,7 +512,7 @@ export async function ocrImage(bytes) {
       const { data, info } = await sharp(Buffer.from(bytes)).rotate().removeAlpha().raw().toBuffer({ resolveWithObject: true });
       const { pgm, data: readData } = await readUpright(worker, toPgm({ data, width: info.width, height: info.height }));
       const read = { data: readData };
-      cleaned = read.data.text || '';
+      cleaned = rowsAcross(read.data.blocks) ?? (read.data.text || '');
       if (/quantity/i.test(cleaned)) {
         const column = await quantityColumn(worker, pgm, read.data.blocks || []).catch(() => null);
         if (column) cleaned += `\n${QUANTITY_COLUMN_MARK} ${column.start} ${column.values.join(' ')}`;

@@ -8,7 +8,8 @@ import { withOcrUnits } from '../frontend/src/lib/products.mjs';
 import { fullyRead } from '../frontend/src/lib/documentKeep.mjs';
 import { needsDocuments, supplementNos } from '../frontend/src/lib/philgepsSync.mjs';
 import { PACKAGE_ROW, isPackageTender } from '../frontend/src/lib/packageTender.js';
-import { ocrPending, strayTotal, carryHeader, dropRepeatedRows, expandVariants, isVariantParent, parseItemLine, parseItemRow, isTableRow, keepBestReading, lotSchedule, columnRows, manyLots, lotHeading, wholeLot, completeLots, lotRowKey, inLotList, hasLineItems, itemisedLots, isReferenceListPage, readBidDataSheet, rowAhead, withBothAmounts, withPageMeaning, withoutTextAfterTotal, withWrappedDescription, readDocuments } from '../frontend/src/lib/psDocs.mjs';
+import { readByColumns, rowsAcross } from '../frontend/src/lib/ocr.mjs';
+import { ocrPending, strayTotal, carryHeader, dropRepeatedRows, expandVariants, isVariantParent, parseItemLine, parseItemRow, isTableRow, keepBestReading, lotSchedule, columnRows, manyLots, lotHeading, wholeLot, completeLots, lotRowKey, inLotList, hasLineItems, itemisedLots, isReferenceListPage, readBidDataSheet, rowAhead, withBothAmounts, withPageMeaning, withoutTextAfterTotal, withWrappedDescription, withScanSplits, readDocuments } from '../frontend/src/lib/psDocs.mjs';
 
 const pick = ({ item_no, quantity, unit, unit_price, total, computed, description }) => ({ item_no, quantity, unit, unit_price, total, computed, description });
 const expect = (got, want, label) => {
@@ -773,4 +774,48 @@ assert.equal(withoutTextAfterTotal('3 Brand: Generic'), '3 Brand: Generic', 'a b
   assert.equal(keepBestReading([{ ...a }, { ...b }]).length, 1, 'the same numbered priced row in two files once');
   assert.equal(keepBestReading([{ ...a }, { ...b, quantity: 500, total: 49000 }]).length, 2, 'another quantity and total is another row');
 }
-console.log(`Item line check passed (${LINES.length + ROWS.length + 72 + ONE.length + 3 + 7 + 5 + 2 + 4 + 10 + 5 + 3 + 58 + 17 + 13 + 6 + 4 + 1 + 4 + 3 + 1 + 4 + 4 + 18 + 5 + 5 + 7 + 5 + 4 + 4 + 7 + 2 + 5 + 4 + 2} rows).`);
+// PS 151988 page 12 (Lung Center, Screened; user 2026-12-02 "We might miss important and valuable offers"): with its
+// rules taken out the table was read column by column (64 blocks: every name, then every strength, every quantity,
+// every unit cost, every total), so no row was left and the priced Cefepime 1 g row was never seen. The lines' real
+// places on the page put the rows back, a cell's further lines with their row.
+{
+  const BOXES = [
+    ['Atorvastatin', 0, 498, 1383, 811, 1428], ['Calcium', 0, 501, 1457, 712, 1501], ['Atorvastatin', 0, 499, 1530, 811, 1575], ['Calcium', 0, 501, 1604, 712, 1648],
+    ['Calcium Gluconate', 8, 506, 3505, 1008, 3551], ['Carvedilol', 9, 506, 3618, 767, 3663], ['Carvedilol', 9, 506, 3693, 766, 3738], ['Cefepime', 9, 506, 3770, 759, 3826], ['Cefepime', 9, 506, 3846, 759, 3903],
+    ['20 mg Tablet', 14, 1044, 1417, 1392, 1474], ['40 mg Tablet', 14, 1043, 1564, 1392, 1621], ['10%, 10 mL Solution for', 20, 1054, 3468, 1687, 3519], ['Injection', 20, 1053, 3543, 1267, 3596],
+    ['6.25 mg Tablet', 20, 1049, 3617, 1447, 3672], ['25 mg Tablet', 20, 1050, 3694, 1397, 3748], ['1g Vial', 20, 1054, 3770, 1244, 3826], ['2 g Vial', 20, 1049, 3847, 1244, 3904],
+    ['80,000', 24, 1770, 1414, 1949, 1467], ['80,000', 24, 1770, 1562, 1949, 1615], ['1,200', 32, 1795, 3504, 1937, 3557], ['90,000', 33, 1774, 3617, 1953, 3669], ['30,000', 33, 1775, 3694, 1953, 3745],
+    ['2,100', 33, 1791, 3770, 1937, 3821], ['2,000', 33, 1790, 3847, 1937, 3899], ['7.80', 41, 2233, 1414, 2344, 1458], ['7.00', 42, 2234, 1562, 2345, 1606], ['14.02', 49, 2208, 3505, 2349, 3551],
+    ['6.90', 50, 2237, 3618, 2350, 3663], ['4.51', 50, 2236, 3695, 2342, 3737], ['62.48', 50, 2204, 3771, 2350, 3815], ['265.22', 50, 2172, 3848, 2349, 3893], ['624,000.00', 54, 2602, 1413, 2897, 1466],
+    ['560,000.00', 54, 2603, 1561, 2897, 1615], ['16,836.00', 62, 2642, 3507, 2901, 3561], ['621,000.00', 63, 2607, 3619, 2901, 3672], ['135,300.00', 63, 2609, 3696, 2902, 3747], ['131,208.00', 63, 2609, 3772, 2902, 3825],
+    ['530,440.00', 63, 2607, 3850, 2902, 3903],
+  ];
+  const blocks = [];
+  for (const [text, block, x0, y0, x1, y1] of BOXES) (blocks[block] ||= { paragraphs: [{ lines: [] }] }).paragraphs[0].lines.push({ text, bbox: { x0, y0, x1, y1 } });
+  const rows = rowsAcross(blocks.filter(Boolean)).split('\n').filter(Boolean);
+  for (const row of ['Cefepime 1g Vial 2,100 62.48 131,208.00', 'Cefepime 2 g Vial 2,000 265.22 530,440.00', 'Atorvastatin Calcium 40 mg Tablet 80,000 7.00 560,000.00', 'Calcium Gluconate 10%, 10 mL Solution for Injection 1,200 14.02 16,836.00']) {
+    assert.ok(rows.includes(row), `a table read by columns: the row "${row}" is not put back (got: ${rows.join(' | ')})`);
+  }
+  expect(parseItemLine('Cefepime 1g Vial 2,100 62.48 131,208.00'), { quantity: 2100, unit_price: 62.48, total: 131208 }, 'the Cefepime row put back');
+  // A page read across keeps tesseract's own text (null), and so do two columns of plain text
+  const across = (texts, x0, x1) => ({ paragraphs: [{ lines: texts.map((text, k) => ({ text, bbox: { x0, y0: 100 + k * 56, x1, y1: 145 + k * 56 } })) }] });
+  const words = ['The Procuring Entity', 'invites bids for the', 'supply and delivery', 'of various drugs and', 'medicines for 2027', 'as listed below and', 'in the schedule of', 'requirements herein'];
+  assert.equal(rowsAcross([across(words.map((w, k) => `${k + 1} Cefepime 1g Vial 2,100 62.48 131,208.00 ${w}`), 200, 2900)]), null, 'a page read across is left as read');
+  assert.equal(rowsAcross([across(words, 200, 1400), across(words, 1600, 2900)]), null, 'two columns of plain text are not a table');
+  assert.equal(readByColumns(['Cefepime', '1g Vial', ...BOXES.slice(17, 26).map((r) => r[0])].join('\n')), true, 'a page listing its numbers one per line was read by columns');
+  assert.equal(readByColumns(rows.join('\n')), false, 'the rows put back are not');
+}
+// A scan's broken numbers (PS 151988, 152042; user 2026-12-02), mended only when they then multiply out
+{
+  const SPLITS = [
+    ['61 Cetirizine 10 mg Tablet 70.000 0.36 25,200.00', { quantity: 70000, unit_price: 0.36, total: 25200 }],
+    ['36 Ondansetron 8 mg Tablet 4.400 62.00 272,800.00', { quantity: 4400, unit_price: 62, total: 272800 }],
+    ['255 Vancomycin 1 g Vial 3,800 117.00 444 600.00', { quantity: 3800, unit_price: 117, total: 444600 }],
+    ['31 L-Asparaginase 10,000 IU Lyophilized 120 2 000.00 240,000.00', { quantity: 120, unit_price: 2000, total: 240000 }],
+    ['7 Carboplatin 450 mg Vial 1,000 974 00 974,000.00', { quantity: 1000, unit_price: 974, total: 974000 }],
+  ];
+  for (const [line, want] of SPLITS) expect(parseItemRow([line], 0), want, line);
+  // Numbers that don't multiply out stay as written
+  for (const line of ['5 Folic Acid 5 mg Tablet 1.500 2.00 9,000.00', '8 Amikacin 2 mL Vial 300 35.00 12 500.00']) assert.equal(withScanSplits(line), line, `left as written: ${line}`);
+}
+console.log(`Item line check passed (${LINES.length + ROWS.length + 72 + ONE.length + 3 + 7 + 5 + 2 + 4 + 10 + 5 + 3 + 58 + 17 + 13 + 6 + 4 + 1 + 4 + 3 + 1 + 4 + 4 + 18 + 5 + 5 + 7 + 5 + 4 + 4 + 7 + 2 + 5 + 4 + 2 + 9 + 7} rows).`);
