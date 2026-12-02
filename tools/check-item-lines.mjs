@@ -843,6 +843,6 @@ assert.equal(withoutTextAfterTotal('3 Brand: Generic'), '3 Brand: Generic', 'a b
   assert.deepEqual(withTextAbove(whole), whole, 'complete rows stay as they are');
   const P11 = ['A ) Bupivacaine 0.5%, 10 mL Solution for, 237.88 Injection (Isobaric) 71,364.00', 'Diazepam ° mg/mL, 2 mL Solution 600 234.89 for injection 140,934.00', 'Fentanyl 50 meg/ml, 2 mL 60,000 32.44 Solution for Injection 1,946,400.00'];
   assert.equal(rowText(P11, 0), P11[0], 'a row with its own price and total does not take the next rows');
-  assert.notEqual(parseItemRow(P11, 0).quantity, 60000, 'PS 153290: never the quantity of the Fentanyl row');
+  assert.equal(parseItemRow(P11, 0).quantity, undefined, 'PS 153290: never the quantity of a row below (Diazepam 600, Fentanyl 60,000)');
 }
 console.log(`Item line check passed (${LINES.length + ROWS.length + 72 + ONE.length + 3 + 7 + 5 + 2 + 4 + 10 + 5 + 3 + 58 + 17 + 13 + 6 + 4 + 1 + 4 + 3 + 1 + 4 + 4 + 18 + 5 + 5 + 7 + 5 + 4 + 4 + 7 + 2 + 5 + 4 + 2 + 9 + 7 + 14} rows).`);
