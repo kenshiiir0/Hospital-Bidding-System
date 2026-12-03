@@ -820,8 +820,11 @@ export async function runSync() {
       notices,
       onProgress: (n, total) => setStatus(supabase, { stage: `${first.stage} · reading the documents for our products (${n} of ${total})` }).catch(() => {}),
     }).catch(() => null);
-    // Screened tenders the notices or the documents now give as one lot leave Screened Tenders (lib/screenedLots.mjs)
-    await removeScreenedLots(supabase);
+    // Screened tenders the notices or the documents now give as one lot leave Screened Tenders (lib/screenedLots.mjs);
+    // a closed one's Lot Type is read from its notice page, signed in
+    await removeScreenedLots(supabase, {
+      lotTypeOf: async (ref) => readLotType(parse(await withSession(() => getPage(session, `${HOST}/tenders/viewBidNotice/${ref}`))).structuredText),
+    });
     const { stage } = await summarize(reading);
     await setStatus(supabase, { stage }).catch(() => {});
     return stage;

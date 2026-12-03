@@ -11,11 +11,20 @@ import { logActivity } from './activityLog.mjs';
 /** A PS-PhilGEPS tender bought as one lot: by its notice, or by its documents unless the notice says Multi Lot */
 export const psOneLot = (notice, documentsPackage) => noticeOneLot(notice) || (isPackageTender('', documentsPackage) && noticeLotType(notice) !== 'multi');
 
-/** The screened tenders bought as one lot: [{ source, ref, title, why }]. Reads only the screened tenders' own fields. */
-export async function screenedLots(supabase) {
-  const { data: screened, error } = await supabase.from('screened_tenders').select('source, ref, title');
+// A closed tender leaves the Sync's notices, so its Lot Type was unknown and a closed Single Lot tender stayed in
+// Screened (user, 2026-12-03: Quirino 112460 Miconazole and 112517 Loperamide, both Single Lot). Each screened PS
+// tender's Lot Type is therefore kept in its saved copy (tender.lot_type) while its notice is known, and one closed
+// before that is looked up on its notice page by the Sync (lotTypeOf, signed in), a few per Sync
+const LOOKUPS_PER_RUN = 15;
+
+/** The screened tenders bought as one lot: [{ source, ref, title, why }]. Reads only the screened tenders' own fields.
+ * lotTypeOf(ref): the notice page's Lot Type text ("Single Lot", "Multi Lot") for a tender no longer in the notices
+ * (PS Sync only; without it such a tender is judged by its remembered Lot Type alone) */
+export async function screenedLots(supabase, { lotTypeOf } = {}) {
+  const { data: screened, error } = await supabase.from('screened_tenders').select('source, ref, title, tender');
   if (error) throw new Error(error.message);
   const out = [];
+  let lookups = 0;
   const ps = (screened || []).filter((s) => s.source === 'ps' && /^\d+$/.test(String(s.ref)));
   for (let i = 0; i < ps.length; i += 40) {
     const refs = ps.slice(i, i + 40).map((s) => String(s.ref));
@@ -26,7 +35,17 @@ export async function screenedLots(supabase) {
     const packageOf = new Map((readings || []).map((r) => [String(r.ref), r.package]));
     for (const s of ps.slice(i, i + 40)) {
       const ref = String(s.ref);
-      const notice = { lot_type: snap?.[`t${ref}`] ?? undefined, matched_items: snap?.[`m${ref}`] || [] };
+      let lotType = snap?.[`t${ref}`] ?? undefined;
+      const remembered = s.tender?.lot_type;
+      if (lotType === undefined && remembered === undefined && lotTypeOf && lookups < LOOKUPS_PER_RUN) {
+        lookups++;
+        lotType = (await lotTypeOf(ref).catch(() => undefined)) ?? null;
+      }
+      // Kept in the saved copy, so it is still known once the tender closes
+      if (lotType !== undefined && lotType !== remembered) {
+        await supabase.from('screened_tenders').update({ tender: { ...(s.tender || {}), lot_type: lotType } }).eq('source', 'ps').eq('ref', ref);
+      }
+      const notice = { lot_type: lotType ?? remembered ?? undefined, matched_items: snap?.[`m${ref}`] || [] };
       if (!psOneLot(notice, packageOf.get(ref))) continue;
       out.push({ source: 'ps', ref, title: s.title || '', why: noticeLotType(notice) === 'single' ? 'the notice says Lot Type: Single Lot' : noticeOneLot(notice) ? 'the notice lists it as 1 Lot' : 'its documents say one lot' });
     }
@@ -45,9 +64,9 @@ export async function screenedLots(supabase) {
 
 /** Takes the one-lot tenders out of Screened Tenders; returns the ones removed. Each removal is written to the
  * activity log (which tender, why), so it can be looked up and screened again by hand. Never throws. */
-export async function removeScreenedLots(supabase) {
+export async function removeScreenedLots(supabase, options) {
   try {
-    const lots = await screenedLots(supabase);
+    const lots = await screenedLots(supabase, options);
     const removed = [];
     for (const lot of lots) {
       const { error } = await supabase.from('screened_tenders').delete().eq('source', lot.source).eq('ref', lot.ref);
