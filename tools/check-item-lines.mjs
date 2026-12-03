@@ -848,4 +848,16 @@ assert.equal(withoutTextAfterTotal('3 Brand: Generic'), '3 Brand: Generic', 'a b
   assert.equal(rowText(P11, 0), P11[0], 'a row with its own price and total does not take the next rows');
   assert.equal(parseItemRow(P11, 0).quantity, undefined, 'PS 153290: never the quantity of a row below (Diazepam 600, Fentanyl 60,000)');
 }
+// PS 154576 (user 2026-12-03 "Why is this tender no data?"): the scan lost row 2's number, so Clobetasol's "5g" ran on
+// to the Cefepime 1 gram row, which then matched no dosage of ours and was dropped without a trace. It is kept to check
+{
+  const filler = 'Please quote your best offer for the items described herein, subject to the Terms and Conditions below. '.repeat(3);
+  const { gzipSync } = await import('node:zlib');
+  const text = gzipSync(Buffer.from(JSON.stringify({ pages: [[filler, 'Item No ABC PER ITEM Qty Unit Item and Description', '_ 1500¢ 4150 wal Cefepime 1gram (IMIV) (as hydrochlonde) B.', 'Clobetasol 0 05%, 5g (as propionate) cream or'].join('\n')], ocrPages: 0, pdf: true }))).toString('base64');
+  const q = { select: () => q, eq: () => q, in: async () => ({ data: [{ path: 'x/rfq.pdf', size: 1, version: 'text-1', text }], error: null }), upsert: () => Promise.resolve({}) };
+  const ours = (l, next = '') => (/cefepime\s+1\s?gram/i.test(l) && !/\b5\s?g\b/i.test(next) ? ['Cefepime'] : []);
+  ours.named = (l) => (/cefepime/i.test(l) ? ['Cefepime'] : []);
+  const out = (await readDocuments({ from: () => q }, 'ps-documents', [{ name: 'rfq.pdf', path: 'x/rfq.pdf', size: 1 }], { key: 'check', line: ours, named: ours.named })).result;
+  assert.ok(out.outside_table.some((o) => o.our_products.includes('Cefepime')), 'the Cefepime line is kept to check, not dropped');
+}
 console.log(`Item line check passed (${LINES.length + ROWS.length + 72 + ONE.length + 3 + 7 + 5 + 2 + 4 + 10 + 5 + 3 + 58 + 17 + 13 + 6 + 4 + 1 + 4 + 3 + 1 + 4 + 4 + 18 + 5 + 5 + 7 + 5 + 4 + 4 + 7 + 2 + 5 + 4 + 2 + 9 + 7 + 16} rows).`);
