@@ -560,7 +560,7 @@ assert.equal(lotHeading('Lot 1 shall be delivered within 30 days'), null, 'a sen
 // One lot with line items is shown; one lot with none is hidden; several lots are shown (user, 2026-10-31)
 // A line item has its own ABC (user, 2026-11-06, PhilGEPS 13307875: one lot listing quantities only is the lot)
 // user 2026-11-26: one lot is skipped even with line items ("Single Lot" or "Lot One" in the documents)
-assert.equal(wholeLot(true, false, [{ quantity: 2000, unit: 'tablet', unit_price: 5 }]), true, 'one lot with a line item: still one lot, skipped');
+assert.equal(wholeLot(true, false, [{ quantity: 2000, unit: 'tablet', unit_price: 5 }]), false, 'one lot in the documents with a line item: line items win, no lot (user 2026-12-05)');
 assert.equal(wholeLot(true, false, [{ quantity: 2000 }]), true, 'one lot listing a quantity but no ABC: the lot');
 assert.equal(wholeLot(true, false, []), true, 'one lot only');
 assert.equal(wholeLot(true, false, [{ quantity: null, line: 'Paclitaxel 6 mg/ml' }]), true, 'a name in a list is no line item');
