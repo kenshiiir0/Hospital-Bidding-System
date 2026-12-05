@@ -3,7 +3,7 @@
 // show, so every screen keeps only the molecules on today's list (/api/products: active products' names).
 
 import { authFetch } from '@/lib/authFetch';
-import { isPackageTender, noticeLotType, noticeOneLot } from '@/lib/packageTender';
+import { isPackageTender, psOneLot } from '@/lib/packageTender';
 
 let cached = null;
 
@@ -44,9 +44,8 @@ export function activePsData(data, active) {
   // 2026-12-01: "Hide it in filtered. Put it in general fetched and put a Lot label"). Filtered, the PS-PhilGEPS
   // page and Screened leave them out (app/page.js, PsPortal.js, lib/screenedLots.mjs)
   const packaged = new Set([
-    // (the documents' word counts only while the website's Lot Type is unknown or says Single Lot)
-    ...Object.entries(data.analysis || {}).filter(([ref, r]) => isPackageTender('', r?.result?.package) && noticeLotType(data.notices?.[ref]) !== 'multi').map(([ref]) => ref),
-    ...Object.entries(data.notices || {}).filter(([, n]) => noticeOneLot(n)).map(([ref]) => ref),
+    // (the documents decide: line items in them are no lot whatever the notice says; lib/packageTender.js psOneLot)
+    ...[...new Set([...Object.keys(data.analysis || {}), ...Object.keys(data.notices || {})])].filter((ref) => psOneLot(data.notices?.[ref], data.analysis?.[ref]?.result?.package)),
   ]);
   const keep = (ref, name) => !active || active.has(name);
   const notices = Object.fromEntries(

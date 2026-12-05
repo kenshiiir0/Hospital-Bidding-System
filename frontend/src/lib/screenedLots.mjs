@@ -5,11 +5,10 @@
 // One lot = lib/packageTender.js: the notice's "Lot Type: Single Lot" or a "1 Lot" line item, or the documents'
 // reading (result.package / details.package) unless the website lists the tender as Multi Lot.
 // Run after each Sync and update (psSync.mjs, philgepsUpdate.mjs). Plain .mjs: also run by hand and by the checks.
-import { isPackageTender, noticeLotType, noticeOneLot } from './packageTender.js';
+import { isPackageTender, noticeLotType, noticeOneLot, psOneLot } from './packageTender.js';
 import { logActivity } from './activityLog.mjs';
 
-/** A PS-PhilGEPS tender bought as one lot: by its notice, or by its documents unless the notice says Multi Lot */
-export const psOneLot = (notice, documentsPackage) => noticeOneLot(notice) || (isPackageTender('', documentsPackage) && noticeLotType(notice) !== 'multi');
+export { psOneLot };
 
 // A closed tender leaves the Sync's notices, so its Lot Type was unknown and a closed Single Lot tender stayed in
 // Screened (user, 2026-12-03: Quirino 112460 Miconazole and 112517 Loperamide, both Single Lot). Each screened PS

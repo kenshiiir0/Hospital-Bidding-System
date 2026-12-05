@@ -9,7 +9,7 @@ import { fullyRead } from '../frontend/src/lib/documentKeep.mjs';
 import { needsDocuments, supplementNos } from '../frontend/src/lib/philgepsSync.mjs';
 import { PACKAGE_ROW, isPackageTender } from '../frontend/src/lib/packageTender.js';
 import { readByColumns, rowsAcross } from '../frontend/src/lib/ocr.mjs';
-import { ocrPending, strayTotal, carryHeader, dropRepeatedRows, expandVariants, isVariantParent, parseItemLine, parseItemRow, isTableRow, keepBestReading, lotSchedule, columnRows, manyLots, lotHeading, wholeLot, completeLots, lotRowKey, inLotList, hasLineItems, itemisedLots, isReferenceListPage, readBidDataSheet, rowAhead, withBothAmounts, withPageMeaning, withoutTextAfterTotal, withWrappedDescription, withScanSplits, withTextAbove, withScannedGram, rowText, readDocuments } from '../frontend/src/lib/psDocs.mjs';
+import { ocrPending, strayTotal, carryHeader, dropRepeatedRows, expandVariants, isVariantParent, parseItemLine, parseItemRow, isTableRow, keepBestReading, lotSchedule, columnRows, manyLots, lotHeading, wholeLot, completeLots, lotRowKey, inLotList, hasLineItems, itemisedLots, isReferenceListPage, readBidDataSheet, rowAhead, withBothAmounts, withPageMeaning, withoutTextAfterTotal, withWrappedDescription, withScanSplits, withTextAbove, withScannedGram, rowText, readDocuments, withoutItemCode } from '../frontend/src/lib/psDocs.mjs';
 
 const pick = ({ item_no, quantity, unit, unit_price, total, computed, description }) => ({ item_no, quantity, unit, unit_price, total, computed, description });
 const expect = (got, want, label) => {
@@ -391,6 +391,7 @@ expect(parseItemRow(['TABLET 500 Tab 4,500.00', '55', 'SEVELAMER CARBONATE', '80
 expect(parseItemRow(['8.2 Bupivacaine (as hydrochloride) 0.5%', '(isobaric), 5 mL ampul (spinal) Ampule 20 605.00 12,100.00', '8.3 PROPOFOL 10 mg/mL, 20 mL vial (IV) Vial 200 445.00 89,000.00'], 0), { quantity: 20, unit_price: 605, total: 12100 }, 'sub-numbered next row');
 // PhilGEPS 13311929 / 13311841 (Gallares): No. | Stock No. | Description | Unit Price | Qty | Unit
 expect(parseItemLine('1 3100000 Amikacin Sulfate, 250mg/ml, 2ml (500mg/2ml) 97.00 4,800 ampule/vial'), { quantity: 4800, unit_price: 97, unit: 'ampule/vial' }, 'stock no. is not the quantity');
+expect(parseItemLine(withoutItemCode('401100284 1 tablet Cetirizine 10mg_ 30000 1.02')), { quantity: 30000, unit_price: 1.02, unit: 'tablet' }, 'a stock no. before the item no.: the item no. is not the quantity (PS 157556)');
 expect(parseItemRow(['2 25200000 Folic Acid, 5mg 5.00 10,000', 'tablet/capsule 50,000.00'], 0), { quantity: 10000, unit_price: 5, total: 50000 }, 'unit and total on the next line');
 const GALLARES = ['Item Description Quantity Unit Price Total', 'x', '2 25200000 Folic Acid, 5mg 5.00 10,000', 'tablet/capsule 50,000.00'];
 carryHeader(GALLARES, null);
@@ -587,6 +588,13 @@ assert.deepEqual(lots.kept.map((i) => i.item_no), ['1', '2', '3', '20'], 'comple
 assert.deepEqual(lots.left, [{ lot: 'Lot 5', ours: 2, of: 3, molecules: ['X'] }], 'the lot left out is said');
 assert.equal(completeLots([{ lot: 'Lot 1', line: "Box of 100's Cetirizine 10mg tab 1000", our_products: ['Cetirizine'] }], new Map([['Lot 1', new Set([lotRowKey(null, "Box of 100's Cetirizine 10mg tab 1000"), lotRowKey(null, "Box of 100's Celecoxib 200mg Cap 300")])]])).kept.length, 0, 'rows without an Item No. are counted by their text');
 assert.deepEqual(lotHeading('FIRST QUARTER 2027 – LOT 1: DRUGS AND MEDICINES FOR JANUARY 2027 (EPA)'), { lot: 'Lot 1' }, 'a lot in a title');
+// A tender of line items with lots after them: the lots are left out whole, ours or not (user, 2026-12-05, PS 157556)
+assert.deepEqual(lotHeading('Lot No. 1 (Item No. 402 to 417)').items.length, 16, 'a lot with its items in brackets');
+assert.equal(lotHeading('Lot 1 (one) shall be delivered within 30 days'), null, 'a bracket in a sentence is no heading');
+const priced = (no, lot) => ({ ...row(no, lot), quantity: 100, unit_price: 2 });
+const mixed = completeLots([priced(1), priced(2), priced(403, 'Lot 1'), priced(404, 'Lot 1')], new Map([['Lot 1', new Set(['#403', '#404'])]]));
+assert.deepEqual(mixed.kept.map((i) => i.item_no), ['1', '2'], 'a complete lot among line items is left out too');
+assert.equal(mixed.left[0].among_line_items, true, 'and said so');
 
 // A lot's rows are counted by Item No. when it has them, whatever a wrapped row's other lines look like (PhilGEPS 13321539)
 assert.equal(completeLots([{ item_no: '111', lot: 'Lot 9', line: '111 Epoietin alpha 4000IU/0.4ml,', our_products: ['Epoetin Alfa'] }, { lot: 'Lot 9', line: 'Heparin Sodium 1000iu/ml,', our_products: ['Heparin'] }], new Map([['Lot 9', new Set(['#111', '#112', 'syringes317275'])]])).left.length, 0, 'a complete lot of two rows');

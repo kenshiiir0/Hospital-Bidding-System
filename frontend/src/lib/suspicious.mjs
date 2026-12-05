@@ -5,7 +5,7 @@
 // Open tenders, plus the Screened ones that have closed (they leave the Sync's notices, lib/readNow.mjs).
 // Read-only. One-lot tenders are counted apart: they are out of Filtered by rule (lib/packageTender.js).
 import { allRows } from './allRows.mjs';
-import { isPackageTender, noticeLotType, noticeOneLot } from './packageTender.js';
+import { isPackageTender, psOneLot } from './packageTender.js';
 import { LOW_ACCURACY, lineIssues } from './readingAccuracy.mjs';
 import { completeLine, tenderGaps } from './toCheck.mjs';
 import { RULES_VERSION } from './psDocs.mjs';
@@ -73,7 +73,7 @@ export async function suspiciousTenders(db) {
     const matched = n ? n.matched || [] : screened.get(`ps:${ref}`)?.products || [];
     const any = matched.length || (r?.result?.items || []).length || (r?.result?.outside_table || []).some((o) => o.why && (o.our_products || []).length);
     if (!any && !isScreened) return;
-    if (n && (noticeOneLot(n) || (isPackageTender('', r?.result?.package) && noticeLotType(n) !== 'multi'))) {
+    if (n && psOneLot(n, r?.result?.package)) {
       lots++;
       return;
     }

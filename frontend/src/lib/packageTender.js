@@ -38,3 +38,13 @@ export const SINGLE_LOT = /^\s*single\s+lot\s*$/i;
  * says Multi Lot): a tender it lists as several lots is shown whatever the documents' wording */
 export const noticeLotType = (notice) => (SINGLE_LOT.test(notice?.lot_type || '') ? 'single' : notice?.lot_type ? 'multi' : null);
 export const noticeOneLot = (notice) => SINGLE_LOT.test(notice?.lot_type || '') || (notice?.matched_items || []).some((i) => Number(i.quantity) === 1 && LOT_UNIT.test(i.unit || ''));
+
+/** A PS-PhilGEPS tender bought as one lot. The documents decide (user, 2026-12-05, PS 157556: the notice says Single
+ * Lot, its Bid Prices form lists 422 line items each with its ABC per unit: "always base on documents and if it is line
+ * items then it is not lot"): documentsPackage false (line items, no one lot in the documents) is never a lot, whatever
+ * the notice says; true is a lot unless the notice says Multi Lot (PS 161025); not read yet, the notice decides. */
+export const psOneLot = (notice, documentsPackage) => {
+  if (documentsPackage === false) return false;
+  if (isPackageTender('', documentsPackage)) return noticeLotType(notice) !== 'multi';
+  return noticeOneLot(notice);
+};

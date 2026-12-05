@@ -13,6 +13,8 @@ const cases = [
   [{ lot_type: 'Multi Lot' }, true, false, 'the website says Multi Lot: kept, whatever the documents say (PS 161025)'],
   [{ lot_type: 'Multi Lot' }, undefined, false, 'several lots stay'],
   [{}, false, false, 'itemised documents, no lot'],
+  [{ lot_type: 'Single Lot' }, false, false, 'the notice says Single Lot, the documents give line items: no lot, the documents decide (PS 157556)'],
+  [{ matched_items: [{ quantity: 1, unit: 'Lot', line: 'a whole list' }] }, false, false, 'a 1 Lot notice line, itemised documents: no lot'],
   [{}, undefined, false, 'nothing known: stays'],
 ];
 for (const [notice, pkg, want, label] of cases) {
